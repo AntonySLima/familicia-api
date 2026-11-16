@@ -1,0 +1,25 @@
+package br.com.familicia.repository;
+
+import br.com.familicia.domain.GameSplit;
+import br.com.familicia.domain.SplitStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface GameSplitRepository extends JpaRepository<GameSplit, UUID> {
+
+	@EntityGraph(attributePaths = {"createdBy", "buyer", "participants", "participants.member"})
+	List<GameSplit> findAllByOrderByCreatedAtDesc();
+
+	@EntityGraph(attributePaths = {"createdBy", "buyer", "participants", "participants.member"})
+	List<GameSplit> findByStatusOrderByCreatedAtDesc(SplitStatus status);
+
+	@EntityGraph(attributePaths = {"createdBy", "buyer", "participants", "participants.member"})
+	Optional<GameSplit> findWithDetailsById(UUID id);
+
+	@EntityGraph(attributePaths = {"createdBy", "buyer", "participants", "participants.member"})
+	Optional<GameSplit> findWithDetailsByShareToken(UUID shareToken);
+}

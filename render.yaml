@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: familicia-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/public/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: postgres
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: familicia-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: familicia-db
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: familicia-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: familicia-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: familicia-db
+          property: password
+      - key: FAMILICIA_JWT_SECRET
+        generateValue: true
+      - key: FAMILICIA_JWT_EXPIRATION_HOURS
+        value: "168"
+      - key: STEAM_API_KEY
+        sync: false
+      - key: FAMILICIA_ADMIN_STEAM_ID
+        sync: false
+      - key: FAMILICIA_DEV_LOGIN_ENABLED
+        value: "false"
+      - key: FAMILICIA_MAX_ACTIVE_MEMBERS
+        value: "6"
+
+databases:
+  - name: familicia-db
+    databaseName: familicia
+    user: familicia
+    plan: free

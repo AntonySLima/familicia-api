@@ -1,0 +1,247 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #f4f4f5;
+  color: #09090b;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+html.dark body {
+  background-color: #09090b;
+  color: #fafafa;
+}
+
+/* Adaptacao automatica para Modo Claro nas classes de superficie e texto */
+html.light .bg-\[\#171a21\],
+html.light .bg-\[\#131822\] {
+  background-color: #f4f4f5 !important;
+}
+
+html.light .bg-\[\#171a21\]\/95,
+html.light .bg-\[\#171a21\]\/90,
+html.light .bg-\[\#171a21\]\/80,
+html.light .bg-\[\#171a21\]\/50 {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+}
+
+html.light .bg-\[\#1b2838\],
+html.light .bg-\[\#1b2838\]\/40 {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#2a475e\] {
+  background-color: #e4e4e7 !important;
+}
+
+html.light .text-white {
+  color: #09090b !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200,
+html.light .text-slate-300 {
+  color: #27272a !important;
+}
+
+html.light .text-slate-400,
+html.light .text-slate-500 {
+  color: #52525b !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/50,
+html.light .border-slate-700 {
+  border-color: #e4e4e7 !important;
+}
+
+/* Tema Preto e Branco para Modo Escuro */
+html.dark .bg-\[\#171a21\],
+html.dark .bg-\[\#131822\] {
+  background-color: #09090b !important;
+}
+
+html.dark .bg-\[\#171a21\]\/95,
+html.dark .bg-\[\#171a21\]\/90,
+html.dark .bg-\[\#171a21\]\/80,
+html.dark .bg-\[\#171a21\]\/50 {
+  background-color: rgba(9, 9, 11, 0.92) !important;
+}
+
+html.dark .bg-\[\#1b2838\] {
+  background-color: #121215 !important;
+}
+
+html.dark .bg-\[\#1b2838\]\/40 {
+  background-color: rgba(24, 24, 27, 0.5) !important;
+}
+
+html.dark .bg-\[\#2a475e\] {
+  background-color: #27272a !important;
+}
+
+html.dark .border-slate-800,
+html.dark .border-slate-800\/80,
+html.dark .border-slate-800\/50,
+html.dark .border-slate-700 {
+  border-color: #27272a !important;
+}
+
+/* Botoes e destaques antes azuis (#66c0f4) agora em Preto e Branco minimalista */
+html.dark .bg-\[\#66c0f4\] {
+  background-color: #fafafa !important;
+  color: #09090b !important;
+}
+
+html.dark .hover\:bg-\[\#66c0f4\]\/90:hover,
+html.dark .hover\:bg-\[\#66c0f4\]:hover {
+  background-color: #e4e4e7 !important;
+  color: #09090b !important;
+}
+
+html.light .bg-\[\#66c0f4\] {
+  background-color: #09090b !important;
+  color: #fafafa !important;
+}
+
+html.light .hover\:bg-\[\#66c0f4\]\/90:hover,
+html.light .hover\:bg-\[\#66c0f4\]:hover {
+  background-color: #27272a !important;
+  color: #fafafa !important;
+}
+
+html.dark .text-\[\#66c0f4\] {
+  color: #fafafa !important;
+}
+
+html.light .text-\[\#66c0f4\] {
+  color: #09090b !important;
+}
+
+html.dark .border-\[\#66c0f4\],
+html.dark .border-\[\#66c0f4\]\/60,
+html.dark .border-\[\#66c0f4\]\/50,
+html.dark .border-\[\#66c0f4\]\/40,
+html.dark .border-\[\#66c0f4\]\/30 {
+  border-color: #52525b !important;
+}
+
+html.light .border-\[\#66c0f4\],
+html.light .border-\[\#66c0f4\]\/60,
+html.light .border-\[\#66c0f4\]\/50,
+html.light .border-\[\#66c0f4\]\/40,
+html.light .border-\[\#66c0f4\]\/30 {
+  border-color: #a1a1aa !important;
+}
+
+html.dark .bg-\[\#66c0f4\]\/15,
+html.dark .bg-\[\#66c0f4\]\/20 {
+  background-color: rgba(250, 250, 250, 0.1) !important;
+}
+
+html.light .bg-\[\#66c0f4\]\/15,
+html.light .bg-\[\#66c0f4\]\/20 {
+  background-color: rgba(9, 9, 11, 0.08) !important;
+}
+
+/* Gradientes de banners convertidos para Preto e Branco neutros */
+html.dark .from-\[\#1b2838\] {
+  --tw-gradient-from: #121215 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgba(18, 18, 21, 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.dark .via-\[\#2a475e\]\/60,
+html.dark .via-\[\#2a475e\]\/70,
+html.dark .via-\[\#233520\] {
+  --tw-gradient-to: rgba(39, 39, 42, 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), #18181b var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
+}
+
+html.dark .to-\[\#1b2838\],
+html.dark .to-\[\#1e2d1b\] {
+  --tw-gradient-to: #121215 var(--tw-gradient-to-position) !important;
+}
+
+html.light .from-\[\#1b2838\] {
+  --tw-gradient-from: #ffffff var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgba(255, 255, 255, 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+html.light .via-\[\#2a475e\]\/60,
+html.light .via-\[\#2a475e\]\/70,
+html.light .via-\[\#233520\] {
+  --tw-gradient-to: rgba(244, 244, 245, 0) var(--tw-gradient-to-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), #f4f4f5 var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
+}
+
+html.light .to-\[\#1b2838\],
+html.light .to-\[\#1e2d1b\] {
+  --tw-gradient-to: #ffffff var(--tw-gradient-to-position) !important;
+}
+
+/* Legibilidade do verde semantico (#a4d007) no Modo Claro */
+html.light .text-\[\#a4d007\] {
+  color: #15803d !important;
+}
+
+html.light .bg-\[\#a4d007\] {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+}
+
+html.light .bg-\[\#a4d007\]\/10,
+html.light .bg-\[\#a4d007\]\/15,
+html.light .bg-\[\#a4d007\]\/20 {
+  background-color: rgba(22, 163, 74, 0.12) !important;
+}
+
+html.light .border-\[\#a4d007\]\/30,
+html.light .border-\[\#a4d007\]\/40,
+html.light .border-\[\#a4d007\]\/50,
+html.light .border-\[\#a4d007\]\/60 {
+  border-color: rgba(22, 163, 74, 0.4) !important;
+}
+
+/* Legibilidade de alertas ambar e vermelho no Modo Claro */
+html.light .text-amber-200,
+html.light .text-amber-200\/90,
+html.light .text-amber-300,
+html.light .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .text-red-300,
+html.light .text-red-400 {
+  color: #dc2626 !important;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #52525b;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #71717a;
+}

@@ -1,0 +1,52 @@
+# ===================================================================
+# Servidor
+# ===================================================================
+PORT=8080
+
+# ===================================================================
+# Banco de Dados Local (MySQL & Docker Compose)
+# ===================================================================
+MYSQL_PORT=3306
+MYSQL_DATABASE=familicia
+MYSQL_USER=seu_usuario_mysql
+MYSQL_PASSWORD=sua_senha_mysql
+SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/familicia?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=UTF-8
+
+# ===================================================================
+# Banco de Dados PostgreSQL / Render (quando SPRING_PROFILES_ACTIVE=postgres)
+# ===================================================================
+# SPRING_PROFILES_ACTIVE=postgres
+# POSTGRES_HOST=localhost
+# POSTGRES_PORT=5432
+# POSTGRES_DB=familicia
+# POSTGRES_USER=familicia
+# POSTGRES_PASSWORD=sua_senha_postgres
+
+# ===================================================================
+# JPA / Hibernate
+# ===================================================================
+SPRING_JPA_DDL_AUTO=update
+SPRING_JPA_SHOW_SQL=false
+
+# ===================================================================
+# Segurança e JWT (Chave em Base64 ou string com no mínimo 32 caracteres / 256 bits)
+# ===================================================================
+FAMILICIA_JWT_SECRET=coloque_sua_chave_secreta_jwt_em_base64_aqui
+FAMILICIA_JWT_EXPIRATION_HOURS=168
+
+# ===================================================================
+# Steam OpenID & Web API
+# (No Render, se omitidos, usam automaticamente RENDER_EXTERNAL_URL)
+# ===================================================================
+STEAM_API_KEY=sua_steam_web_api_key
+FAMILICIA_ADMIN_STEAM_ID=seu_steam_id_64_bits
+FAMILICIA_STEAM_REALM=http://localhost:8080
+FAMILICIA_STEAM_CALLBACK_URL=http://localhost:8080/api/auth/steam/callback
+FAMILICIA_FRONTEND_REDIRECT_URL=/login
+
+# ===================================================================
+# Configurações Gerais e CORS
+# ===================================================================
+FAMILICIA_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+FAMILICIA_DEV_LOGIN_ENABLED=false
+FAMILICIA_MAX_ACTIVE_MEMBERS=6
