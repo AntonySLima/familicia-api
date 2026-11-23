@@ -16,6 +16,23 @@ public class SteamDtos {
 	) {
 	}
 
+	/**
+	 * Status atual de um membro na Steam.
+	 * status: IN_GAME, ONLINE, AWAY, BUSY, SNOOZE, OFFLINE ou UNKNOWN (perfil privado / indisponivel).
+	 */
+	public record SteamPresenceResponse(
+			String memberId,
+			String steamId,
+			String status,
+			String statusLabel,
+			Long gameAppId,
+			String gameName,
+			String gameCoverUrl,
+			String gameStoreUrl,
+			Long lastLogoffEpochSeconds
+	) {
+	}
+
 	public record SteamGameSearchResponse(
 			Long appId,
 			String title,

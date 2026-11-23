@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -207,13 +208,6 @@ public class SteamApiService {
 	}
 
 	/**
-	 * Lista os amigos da conta Steam informada e indica quais ja estao cadastrados na Familia.
-	 */
-	public List<SteamFriendResponse> getFriendsList(String requesterSteamId) {
-		return getFriendsList(requesterSteamId, null);
-	}
-
-	/**
 	 * Lista os amigos de um perfil da Steam (pelo link do perfil informado ou pelo SteamID do usuario logado).
 	 * Utiliza primeiro a pagina publica da Steam Community (/friends/?ajax=1, sem exigir API Key)
 	 * e faz fallback para a Steam Web API caso haja chave configurada.
@@ -245,7 +239,9 @@ public class SteamApiService {
 		// 2. Se veio vazio, tenta resolver o perfil para saber se existe e obter o SteamID64
 		Optional<SteamPlayerSummary> targetProfileOpt = fetchPlayerSummaryFromCommunityXml(baseProfileUrl + "/?xml=1");
 		String targetSteamId = targetProfileOpt.map(SteamPlayerSummary::steamId)
-				.orElseGet(() -> STEAM_ID64_PATTERN.matcher(effectiveInput).matches() ? effectiveInput : null);
+				.orElseGet(() -> effectiveInput != null && STEAM_ID64_PATTERN.matcher(effectiveInput).matches()
+						? effectiveInput
+						: null);
 
 		// 3. Fallback opcional via Steam Web API (se houver chave configurada e tivermos o SteamID64)
 		Optional<String> apiKeyOpt = resolveSteamApiKey(requesterSteamId);
@@ -307,7 +303,7 @@ public class SteamApiService {
 
 		return friendSteamIds.stream()
 				.map(summaries::get)
-				.filter(s -> s != null)
+				.filter(Objects::nonNull)
 				.map(s -> new SteamFriendResponse(
 						s.steamId(),
 						s.personaName(),
@@ -471,8 +467,8 @@ public class SteamApiService {
 				.toList();
 	}
 
-	private static String extractXmlTagValue(String xml, String tag) {
-		Pattern p = Pattern.compile("<" + tag + ">\\s*(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([\\s\\S]*?))\\s*</" + tag + ">");
+	static String extractXmlTagValue(String xml, String tag) {
+		Pattern p = Pattern.compile("<" + tag + ">\\s*(?:<!\\[CDATA\\[([\\s\\S]*?)]]>|([\\s\\S]*?))\\s*</" + tag + ">");
 		Matcher m = p.matcher(xml);
 		if (!m.find()) {
 			return null;
@@ -483,7 +479,7 @@ public class SteamApiService {
 		return value != null ? value.trim() : null;
 	}
 
-	private static String unescapeHtml(String input) {
+	static String unescapeHtml(String input) {
 		if (input == null) {
 			return null;
 		}

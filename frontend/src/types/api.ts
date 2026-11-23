@@ -119,3 +119,24 @@ export interface PixConfigRequest {
   pixMerchantName?: string;
   pixMerchantCity?: string;
 }
+
+export type SteamPresenceStatus =
+  | 'IN_GAME'
+  | 'ONLINE'
+  | 'BUSY'
+  | 'AWAY'
+  | 'SNOOZE'
+  | 'OFFLINE'
+  | 'UNKNOWN';
+
+export interface SteamPresenceResponse {
+  memberId: string;
+  steamId: string;
+  status: SteamPresenceStatus;
+  statusLabel: string;
+  gameAppId: number | null;
+  gameName: string | null;
+  gameCoverUrl: string | null;
+  gameStoreUrl: string | null;
+  lastLogoffEpochSeconds: number | null;
+}

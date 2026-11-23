@@ -2,8 +2,10 @@ package br.com.familicia.controller;
 
 import br.com.familicia.dto.SteamDtos.SteamFriendResponse;
 import br.com.familicia.dto.SteamDtos.SteamGameSearchResponse;
+import br.com.familicia.dto.SteamDtos.SteamPresenceResponse;
 import br.com.familicia.security.AuthenticatedMember;
 import br.com.familicia.service.SteamApiService;
+import br.com.familicia.service.SteamPresenceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -23,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 public class SteamController {
 
 	private final SteamApiService steamApiService;
+	private final SteamPresenceService steamPresenceService;
 
 	@GetMapping("/friends")
 	public ResponseEntity<List<SteamFriendResponse>> getFriends(
@@ -30,6 +33,15 @@ public class SteamController {
 			@RequestParam(value = "profileUrl", required = false) String profileUrl
 	) {
 		return ResponseEntity.ok(steamApiService.getFriendsList(principal.steamId(), profileUrl));
+	}
+
+	@GetMapping("/presence")
+	public ResponseEntity<List<SteamPresenceResponse>> getFamilyPresence(
+			@AuthenticationPrincipal AuthenticatedMember principal
+	) {
+		return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(steamPresenceService.getFamilyPresence(principal.steamId()));
 	}
 
 	@GetMapping("/games")

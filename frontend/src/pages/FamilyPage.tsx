@@ -7,9 +7,19 @@ import {
   Check,
   Sparkles,
   AlertTriangle,
+  Gamepad2,
+  ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/format';
+import {
+  formatLastSeen,
+  isOnlineStatus,
+  presenceDotClass,
+  presenceTextClass,
+  useFamilyPresence,
+} from '../hooks/useFamilyPresence';
 
 export const FamilyPage: React.FC = () => {
   const { member, allMembers } = useAuth();
@@ -20,6 +30,14 @@ export const FamilyPage: React.FC = () => {
 
   const isAdmin = member?.role === 'ADMIN';
   const activeCount = allMembers.filter((m) => m.active).length;
+  const {
+    presenceByMemberId,
+    loading: presenceLoading,
+    lastUpdatedAt,
+    refresh: refreshPresence,
+  } = useFamilyPresence();
+  const playingCount = allMembers.filter((m) => presenceByMemberId[m.id]?.status === 'IN_GAME').length;
+  const onlineCount = allMembers.filter((m) => isOnlineStatus(presenceByMemberId[m.id]?.status)).length;
   const isWrongFamily = Boolean(
     familyId && member?.familyId && familyId !== member.familyId
   );
@@ -160,6 +178,29 @@ export const FamilyPage: React.FC = () => {
             )}
           </p>
         </div>
+
+        <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#1b2838] px-3 py-2 text-[11px]">
+          <span className="flex items-center gap-1.5 font-semibold text-[#a4d007]">
+            <span className={`h-2 w-2 rounded-full ${presenceDotClass('IN_GAME')}`} />
+            {playingCount} jogando
+          </span>
+          <span className="flex items-center gap-1.5 font-semibold text-[#57cbde]">
+            <span className={`h-2 w-2 rounded-full ${presenceDotClass('ONLINE')}`} />
+            {onlineCount} online
+          </span>
+          <button
+            type="button"
+            onClick={() => void refreshPresence()}
+            title={
+              lastUpdatedAt
+                ? `Atualizado às ${lastUpdatedAt.toLocaleTimeString('pt-BR')} (atualiza a cada 1 min)`
+                : 'Atualizar status da Steam'
+            }
+            className="rounded-md p-1 text-slate-400 transition hover:bg-[#2a475e] hover:text-white"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${presenceLoading ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {successMsg && (
@@ -172,33 +213,59 @@ export const FamilyPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {allMembers.map((m) => {
           const isSelf = m.id === member?.id;
+          const presence = presenceByMemberId[m.id];
+          const status = presence?.status;
+          const inGame = status === 'IN_GAME';
+          const online = isOnlineStatus(status);
+          const lastSeen = status === 'OFFLINE' ? formatLastSeen(presence?.lastLogoffEpochSeconds) : null;
           return (
             <div
               key={m.id}
               className={`flex flex-col justify-between rounded-xl border p-4 shadow-lg transition ${
                 m.active
-                  ? isSelf
-                    ? 'border-[#66c0f4]/60 bg-[#1b2838]'
-                    : 'border-slate-800 bg-[#1b2838]'
+                  ? inGame
+                    ? 'border-[#a4d007]/50 bg-[#1b2838]'
+                    : isSelf
+                      ? 'border-[#66c0f4]/60 bg-[#1b2838]'
+                      : 'border-slate-800 bg-[#1b2838]'
                   : 'border-slate-800/50 bg-[#1b2838]/40 opacity-60'
               }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  {m.avatarUrl ? (
-                    <img
-                      src={m.avatarUrl}
-                      alt={m.personaName}
-                      className="h-11 w-11 shrink-0 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2a475e] text-sm font-extrabold text-[#66c0f4]">
-                      {getInitials(m.personaName)}
-                    </div>
-                  )}
+                  <div className="relative shrink-0">
+                    {m.avatarUrl ? (
+                      <img
+                        src={m.avatarUrl}
+                        alt={m.personaName}
+                        className={`h-11 w-11 rounded-full object-cover ring-2 ${
+                          inGame ? 'ring-[#a4d007]' : online ? 'ring-[#57cbde]' : 'ring-transparent'
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-11 w-11 items-center justify-center rounded-full bg-[#2a475e] text-sm font-extrabold text-[#66c0f4] ring-2 ${
+                          inGame ? 'ring-[#a4d007]' : online ? 'ring-[#57cbde]' : 'ring-transparent'
+                        }`}
+                      >
+                        {getInitials(m.personaName)}
+                      </div>
+                    )}
+                    {presence && (
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#1b2838] ${presenceDotClass(status)}`}
+                      />
+                    )}
+                  </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="truncate text-sm font-bold text-white">{m.personaName}</h3>
+                      <h3
+                        className={`truncate text-sm font-bold ${
+                          inGame ? 'text-[#a4d007]' : online ? 'text-[#57cbde]' : 'text-white'
+                        }`}
+                      >
+                        {m.personaName}
+                      </h3>
                       {m.role === 'ADMIN' && (
                         <span className="inline-flex items-center gap-0.5 rounded bg-[#66c0f4]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#66c0f4]">
                           <Shield className="h-2.5 w-2.5" />
@@ -211,9 +278,63 @@ export const FamilyPage: React.FC = () => {
                         </span>
                       )}
                     </div>
+                    <div className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${presenceTextClass(status)}`}>
+                      {presenceLoading && !presence ? (
+                        <span className="text-slate-500">Consultando Steam...</span>
+                      ) : presence ? (
+                        <>
+                          <span className={`h-1.5 w-1.5 rounded-full ${presenceDotClass(status)}`} />
+                          <span className="font-semibold">
+                            {inGame ? 'Jogando agora' : presence.statusLabel}
+                          </span>
+                          {lastSeen && <span className="text-slate-500">• {lastSeen}</span>}
+                        </>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </div>
+
+              {/* Detalhes do jogo em andamento */}
+              {inGame && presence && (
+                <div className="mt-3 overflow-hidden rounded-lg border border-[#a4d007]/30 bg-[#171a21]">
+                  {presence.gameCoverUrl && (
+                    <img
+                      src={presence.gameCoverUrl}
+                      alt={presence.gameName ?? 'Jogo'}
+                      className="aspect-[460/215] w-full object-cover"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                    />
+                  )}
+                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Gamepad2 className="h-4 w-4 shrink-0 text-[#a4d007]" />
+                      <span className="truncate text-xs font-bold text-[#a4d007]">
+                        {presence.gameName}
+                      </span>
+                    </div>
+                    {presence.gameStoreUrl && (
+                      <a
+                        href={presence.gameStoreUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-slate-400 transition hover:text-[#66c0f4]"
+                      >
+                        Ver na loja
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {status === 'UNKNOWN' && (
+                <p className="mt-3 text-[10px] text-slate-500">
+                  Não foi possível obter o status deste perfil. Verifique se o perfil e os "Detalhes do jogo" estão públicos na Steam.
+                </p>
+              )}
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-2.5 text-[11px]">
                 <span className={m.pixConfigured ? 'text-[#a4d007]' : 'text-slate-400'}>

@@ -24,6 +24,7 @@ import { extractErrorMessage, formatCurrency, getInitials } from '../utils/forma
 import { SuggestGameModal } from '../components/SuggestGameModal';
 import { CloseSplitModal } from '../components/CloseSplitModal';
 import { PixPaymentModal } from '../components/PixPaymentModal';
+import { isOnlineStatus, presenceDotClass, useFamilyPresence } from '../hooks/useFamilyPresence';
 
 interface DashboardPageProps {
   onOpenPixConfig: () => void;
@@ -33,6 +34,7 @@ type ActiveSplitTab = 'OPEN' | 'AWAITING_PAYMENT';
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig }) => {
   const { member, allMembers } = useAuth();
+  const { presenceByMemberId } = useFamilyPresence();
   const [searchParams, setSearchParams] = useSearchParams();
   const [splits, setSplits] = useState<SplitResponse[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -274,21 +276,58 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
         >
           Todos
         </button>
-        {activeMembers.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => setSelectedMemberFilter(m.id)}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-              selectedMemberFilter === m.id
-                ? 'bg-[#66c0f4] text-[#171a21]'
-                : 'border border-slate-700 bg-[#1b2838] text-slate-300 hover:border-slate-500'
-            }`}
-          >
-            <span>{m.personaName}</span>
-            {m.id === member?.id && <span className="text-[10px] opacity-75">(Você)</span>}
-          </button>
-        ))}
+        {activeMembers.map((m) => {
+          const presence = presenceByMemberId[m.id];
+          const isSelected = selectedMemberFilter === m.id;
+          const inGame = presence?.status === 'IN_GAME';
+          const online = isOnlineStatus(presence?.status);
+          return (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setSelectedMemberFilter(m.id)}
+              title={
+                inGame
+                  ? `${m.personaName} está jogando ${presence?.gameName ?? ''}`
+                  : presence
+                    ? `${m.personaName} • ${presence.statusLabel}`
+                    : m.personaName
+              }
+              className={`flex items-center gap-1.5 px-3 text-xs font-semibold transition ${
+                inGame ? 'rounded-xl py-1' : 'rounded-full py-1'
+              } ${
+                isSelected
+                  ? 'bg-[#66c0f4] text-[#171a21]'
+                  : inGame
+                    ? 'border border-[#a4d007]/50 bg-[#1b2838] text-[#a4d007] hover:border-[#a4d007]'
+                    : 'border border-slate-700 bg-[#1b2838] text-slate-300 hover:border-slate-500'
+              }`}
+            >
+              {(inGame || online) && (
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${presenceDotClass(presence?.status)} ${
+                    inGame ? 'animate-pulse' : ''
+                  }`}
+                />
+              )}
+              <span className="flex min-w-0 flex-col items-start text-left leading-tight">
+                <span className="flex items-center gap-1">
+                  <span>{m.personaName}</span>
+                  {m.id === member?.id && <span className="text-[10px] opacity-75">(Você)</span>}
+                </span>
+                {inGame && presence?.gameName && (
+                  <span
+                    className={`max-w-[160px] truncate text-[10px] font-medium ${
+                      isSelected ? 'text-[#171a21]/75' : 'text-[#a4d007]/80'
+                    }`}
+                  >
+                    {presence.gameName}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Abas Ativas: Sugestoes Abertas e Cobrancas Pix */}

@@ -11,6 +11,7 @@ import type {
   SplitStatus,
   SteamFriendResponse,
   SteamGameSearchResponse,
+  SteamPresenceResponse,
 } from '../types/api';
 
 const TOKEN_STORAGE_KEY = 'familicia_token';
@@ -116,6 +117,10 @@ export const steamApi = {
     const { data } = await api.get<SteamFriendResponse[]>('/steam/friends', {
       params: profileUrl && profileUrl.trim() ? { profileUrl: profileUrl.trim() } : undefined,
     });
+    return data;
+  },
+  getFamilyPresence: async () => {
+    const { data } = await api.get<SteamPresenceResponse[]>('/steam/presence');
     return data;
   },
   fetchGameCoverBlobUrl: async (coverUrl: string): Promise<string> => {
