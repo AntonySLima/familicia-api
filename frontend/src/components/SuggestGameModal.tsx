@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Search, Sparkles, Loader2 } from 'lucide-react';
+import { X, Search, Sparkles, Loader2, Clock } from 'lucide-react';
 import { splitApi, steamApi } from '../api/client';
 import type { SteamGameSearchResponse } from '../types/api';
 import { extractErrorMessage, formatCurrency } from '../utils/format';
@@ -18,7 +18,9 @@ export const SuggestGameModal: React.FC<SuggestGameModalProps> = ({ open, onClos
   const [steamAppId, setSteamAppId] = useState<number | null>(null);
   const [gameTitle, setGameTitle] = useState('');
   const [gameCoverUrl, setGameCoverUrl] = useState('');
+  const [description, setDescription] = useState('');
   const [totalAmount, setTotalAmount] = useState('');
+  const [paymentDeadlineMinutes, setPaymentDeadlineMinutes] = useState<number>(60);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +31,9 @@ export const SuggestGameModal: React.FC<SuggestGameModalProps> = ({ open, onClos
       setSteamAppId(null);
       setGameTitle('');
       setGameCoverUrl('');
+      setDescription('');
       setTotalAmount('');
+      setPaymentDeadlineMinutes(60);
       setError(null);
     }
   }, [open]);
@@ -85,6 +89,8 @@ export const SuggestGameModal: React.FC<SuggestGameModalProps> = ({ open, onClos
         gameTitle: gameTitle.trim(),
         gameCoverUrl: gameCoverUrl.trim() || null,
         totalAmount: numericPrice,
+        description: description.trim() || null,
+        paymentDeadlineMinutes: Math.min(10080, Math.max(5, paymentDeadlineMinutes || 60)),
       });
       onCreated();
       onClose();
@@ -215,6 +221,68 @@ export const SuggestGameModal: React.FC<SuggestGameModalProps> = ({ open, onClos
               placeholder="https://cdn.akamai.steamstatic.com/steam/apps/.../header.jpg"
               className="w-full rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-slate-300 placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
             />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Mensagem para a família (opcional)
+              </label>
+              <span className="text-[11px] text-slate-400">{description.length}/500</span>
+            </div>
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ex: Tá em promoção até sexta! Bora fechar um grupo pra jogar co-op."
+              className="w-full resize-none rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+            />
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-[#171a21] p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                <Clock className="h-3.5 w-3.5 text-[#66c0f4]" />
+                <span>Prazo para pagamento após fechar</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={5}
+                  max={10080}
+                  value={paymentDeadlineMinutes}
+                  onChange={(e) => setPaymentDeadlineMinutes(Number(e.target.value) || 60)}
+                  className="w-20 rounded-lg border border-slate-700 bg-[#1b2838] px-2 py-1 text-right text-xs font-bold text-white focus:border-[#66c0f4] focus:outline-none"
+                />
+                <span className="text-[11px] text-slate-400">min</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: '30 min', value: 30 },
+                { label: '1 hora', value: 60 },
+                { label: '2 horas', value: 120 },
+                { label: '6 horas', value: 360 },
+                { label: '24 horas', value: 1440 },
+              ].map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setPaymentDeadlineMinutes(preset.value)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    paymentDeadlineMinutes === preset.value
+                      ? 'bg-[#66c0f4] text-[#171a21]'
+                      : 'border border-slate-700 bg-[#1b2838] text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              Se todas as cotas não forem pagas dentro do prazo após o fechamento, as cotas já pagas são estornadas automaticamente.
+            </p>
           </div>
 
           {error && (

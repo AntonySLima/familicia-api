@@ -1,7 +1,9 @@
 package br.com.familicia.controller;
 
+import br.com.familicia.domain.CommentSentiment;
 import br.com.familicia.domain.ParticipantStatus;
 import br.com.familicia.domain.SplitStatus;
+import br.com.familicia.domain.VoteType;
 import br.com.familicia.dto.AuthDtos.AuthTokenResponse;
 import br.com.familicia.dto.AuthDtos.DevLoginRequest;
 import br.com.familicia.dto.InviteDtos.InviteResponse;
@@ -9,11 +11,15 @@ import br.com.familicia.dto.MemberDtos.CreateMemberRequest;
 import br.com.familicia.dto.MemberDtos.MemberResponse;
 import br.com.familicia.dto.MemberDtos.PixConfigRequest;
 import br.com.familicia.dto.MemberDtos.SteamApiKeyRequest;
+import br.com.familicia.dto.SplitDtos.AddCommentResponse;
 import br.com.familicia.dto.SplitDtos.CloseSplitRequest;
+import br.com.familicia.dto.SplitDtos.CreateCommentRequest;
 import br.com.familicia.dto.SplitDtos.CreateSplitRequest;
 import br.com.familicia.dto.SplitDtos.ParticipantResponse;
 import br.com.familicia.dto.SplitDtos.SplitResponse;
+import br.com.familicia.dto.SplitDtos.UpdateOpenSplitRequest;
 import br.com.familicia.dto.SplitDtos.UpdateParticipantStatusRequest;
+import br.com.familicia.dto.SplitDtos.VoteSplitRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -341,6 +347,270 @@ class FamiliciaIntegrationTest {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"name\":\"ab\"}"))
 				.andExpect(status().is4xxClientError());
+	}
+
+	@Test
+	void shouldHandleSuggestionVotingCommentsAndMajorityRemoval() throws Exception {
+		// Familia com 4 membros ativos: Admin (criador) + 3 votantes elegiveis -> maioria simples = 2 votos para remover
+		AuthTokenResponse adminAuth = performDevLogin("76561198000000101", "CriadorAdmin");
+		addMember(adminAuth.token(), "76561198000000102", "Joao");
+		addMember(adminAuth.token(), "76561198000000103", "Maria");
+		addMember(adminAuth.token(), "76561198000000104", "Pedro");
+
+		AuthTokenResponse joaoAuth = performDevLogin("76561198000000102", "Joao");
+		AuthTokenResponse mariaAuth = performDevLogin("76561198000000103", "Maria");
+		AuthTokenResponse pedroAuth = performDevLogin("76561198000000104", "Pedro");
+		AuthTokenResponse outraFamiliaAuth = performDevLogin("76561198999999199", "Forasteiro");
+
+		String splitJson = mockMvc.perform(post("/api/splits")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateSplitRequest(730L, "Jogo Caro", null, new BigDecimal("299.90"), null)
+						)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.voteSummary.eligibleVotersCount").value(3))
+				.andExpect(jsonPath("$.voteSummary.rejectionsRequiredToCancel").value(2))
+				.andReturn().getResponse().getContentAsString();
+		SplitResponse split = objectMapper.readValue(splitJson, SplitResponse.class);
+
+		// Criador nao pode votar nem comentar com APPROVE/REJECT, mas pode comentar NEUTRAL
+		mockMvc.perform(put("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new VoteSplitRequest(VoteType.APPROVE, null))))
+				.andExpect(status().isUnprocessableContent());
+
+		mockMvc.perform(post("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateCommentRequest("Tentando aprovar meu jogo", CommentSentiment.APPROVE)
+						)))
+				.andExpect(status().isUnprocessableContent());
+
+		String creatorCommentJson = mockMvc.perform(post("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateCommentRequest("Pessoal, ta em promocao!", CommentSentiment.NEUTRAL)
+						)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.comment.sentiment").value("NEUTRAL"))
+				.andReturn().getResponse().getContentAsString();
+		AddCommentResponse creatorComment = objectMapper.readValue(creatorCommentJson, AddCommentResponse.class);
+
+		// Membro de outra familia nao pode votar nem comentar (403)
+		mockMvc.perform(put("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + outraFamiliaAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new VoteSplitRequest(VoteType.REJECT, null))))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(post("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + outraFamiliaAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new CreateCommentRequest("Intruso", CommentSentiment.NEUTRAL))))
+				.andExpect(status().isForbidden());
+
+		// Joao aprova e depois remove o voto
+		mockMvc.perform(put("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + joaoAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new VoteSplitRequest(VoteType.APPROVE, null))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.voteSummary.approveCount").value(1))
+				.andExpect(jsonPath("$.voteSummary.myVote").value("APPROVE"));
+
+		mockMvc.perform(delete("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + joaoAuth.token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.voteSummary.approveCount").value(0))
+				.andExpect(jsonPath("$.voteSummary.myVote").doesNotExist());
+
+		// Joao comenta com REJECT -> 1 voto de rejeicao, sugestao continua OPEN
+		String joaoRejectCommentJson = mockMvc.perform(post("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + joaoAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateCommentRequest("Muito caro agora", CommentSentiment.REJECT)
+						)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.comment.sentiment").value("REJECT"))
+				.andExpect(jsonPath("$.split.status").value("OPEN"))
+				.andExpect(jsonPath("$.split.voteSummary.rejectCount").value(1))
+				.andReturn().getResponse().getContentAsString();
+		AddCommentResponse joaoRejectComment = objectMapper.readValue(joaoRejectCommentJson, AddCommentResponse.class);
+
+		// Maria nao pode excluir comentario do Joao (403); Joao exclui o proprio (204); Admin exclui o proprio (204)
+		mockMvc.perform(delete("/api/splits/{splitId}/comments/{commentId}", split.id(), joaoRejectComment.comment().id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + mariaAuth.token()))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(delete("/api/splits/{splitId}/comments/{commentId}", split.id(), joaoRejectComment.comment().id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + joaoAuth.token()))
+				.andExpect(status().isNoContent());
+
+		mockMvc.perform(delete("/api/splits/{splitId}/comments/{commentId}", split.id(), creatorComment.comment().id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token()))
+				.andExpect(status().isNoContent());
+
+		// Pedro vota REJECT com comentario -> atinge 2 votos (maioria simples de 3) -> status CANCELLED
+		mockMvc.perform(put("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + pedroAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new VoteSplitRequest(VoteType.REJECT, "Concordo, melhor esperar promocao")
+						)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CANCELLED"))
+				.andExpect(jsonPath("$.voteSummary.rejectCount").value(2))
+				.andExpect(jsonPath("$.voteSummary.commentCount").value(1));
+
+		// Apos CANCELLED, novos votos e comentarios sao bloqueados (422), mas leitura dos comentarios continua (200)
+		mockMvc.perform(put("/api/splits/{id}/vote", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + mariaAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new VoteSplitRequest(VoteType.APPROVE, null))))
+				.andExpect(status().isUnprocessableContent());
+
+		mockMvc.perform(post("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + mariaAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(new CreateCommentRequest("Cheguei tarde", CommentSentiment.NEUTRAL))))
+				.andExpect(status().isUnprocessableContent());
+
+		mockMvc.perform(get("/api/splits/{id}/comments", split.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + mariaAuth.token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].content").value("Concordo, melhor esperar promocao"))
+				.andExpect(jsonPath("$[0].sentiment").value("REJECT"));
+	}
+
+	@Test
+	void shouldPersistOptionalDescriptionOnGameSuggestions() throws Exception {
+		AuthTokenResponse adminAuth = performDevLogin("76561198000000001", "AdminSteam");
+
+		// 1. Sugestao com descricao (deve fazer trim e persistir)
+		String withDescJson = mockMvc.perform(post("/api/splits")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateSplitRequest(
+										null,
+										"It Takes Two",
+										null,
+										new BigDecimal("79.90"),
+										null,
+										"  Promocao 60% ate sexta!  "
+								)
+						)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.description").value("Promocao 60% ate sexta!"))
+				.andReturn().getResponse().getContentAsString();
+		SplitResponse createdWithDesc = objectMapper.readValue(withDescJson, SplitResponse.class);
+
+		mockMvc.perform(get("/api/splits/{id}", createdWithDesc.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.description").value("Promocao 60% ate sexta!"));
+
+		// 2. Atualizar descricao via PATCH e limpar com string em branco
+		mockMvc.perform(patch("/api/splits/{id}", createdWithDesc.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new UpdateOpenSplitRequest(null, null, null, "  Bora fechar ate sabado  ")
+						)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.description").value("Bora fechar ate sabado"));
+
+		mockMvc.perform(patch("/api/splits/{id}", createdWithDesc.id())
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new UpdateOpenSplitRequest(null, null, null, "   ")
+						)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.description").doesNotExist());
+
+		// 3. Sugestao sem descricao
+		mockMvc.perform(post("/api/splits")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateSplitRequest(null, "Overcooked 2", null, new BigDecimal("49.90"), null)
+						)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.description").doesNotExist());
+
+		// 4. Descricao acima de 500 caracteres deve falhar na validacao (400)
+		String tooLong = "a".repeat(501);
+		mockMvc.perform(post("/api/splits")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new CreateSplitRequest(null, "Jogo Grande", null, new BigDecimal("99.90"), null, tooLong)
+						)))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void adminShouldUpdateFamilyAvatarAndMembersShouldNot() throws Exception {
+		AuthTokenResponse adminAuth = performDevLogin("76561198000000001", "AdminSteam");
+		addMember(adminAuth.token(), "76561198000000002", "Lucas");
+		AuthTokenResponse lucasAuth = performDevLogin("76561198000000002", "Lucas");
+
+		// 1. Admin define URL externa valida
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":\"https://cdn.example.com/family.png\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.familyAvatarUrl").value("https://cdn.example.com/family.png"));
+
+		// 2. Outro membro da familia enxerga a foto atualizada em /api/me
+		mockMvc.perform(get("/api/me")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + lucasAuth.token()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.familyAvatarUrl").value("https://cdn.example.com/family.png"));
+
+		// 3. Admin envia imagem em base64 (PNG/JPEG/WEBP/GIF)
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":\"data:image/jpeg;base64,/9j/4AAQSkZJRg==\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.familyAvatarUrl").value("data:image/jpeg;base64,/9j/4AAQSkZJRg=="));
+
+		// 4. Membro comum nao pode alterar a foto da familia (403)
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + lucasAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":\"https://cdn.example.com/outro.png\"}"))
+				.andExpect(status().isForbidden());
+
+		// 5. URLs inseguras (javascript: ou SVG) sao bloqueadas (422)
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":\"javascript:alert(1)\"}"))
+				.andExpect(status().isUnprocessableContent());
+
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":\"data:image/svg+xml;base64,PHN2Zz4=\"}"))
+				.andExpect(status().isUnprocessableContent());
+
+		// 6. Admin remove a foto enviando null
+		mockMvc.perform(put("/api/family/avatar")
+						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"avatarUrl\":null}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.familyAvatarUrl").doesNotExist());
 	}
 
 	private AuthTokenResponse performDevLogin(String steamId, String personaName) throws Exception {

@@ -5,6 +5,7 @@ import br.com.familicia.dto.MemberDtos.CreateMemberRequest;
 import br.com.familicia.dto.MemberDtos.MemberResponse;
 import br.com.familicia.dto.MemberDtos.PixConfigRequest;
 import br.com.familicia.dto.MemberDtos.SteamApiKeyRequest;
+import br.com.familicia.dto.MemberDtos.UpdateFamilyAvatarRequest;
 import br.com.familicia.dto.MemberDtos.UpdateFamilyNameRequest;
 import br.com.familicia.security.AuthenticatedMember;
 import br.com.familicia.service.MemberService;
@@ -61,6 +62,14 @@ public class MemberController {
 			@Valid @RequestBody UpdateFamilyNameRequest request
 	) {
 		return ResponseEntity.ok(memberService.updateFamilyName(principal, request.name()));
+	}
+
+	@PutMapping("/family/avatar")
+	public ResponseEntity<MemberResponse> updateFamilyAvatar(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@Valid @RequestBody UpdateFamilyAvatarRequest request
+	) {
+		return ResponseEntity.ok(memberService.updateFamilyAvatar(principal, request.avatarUrl()));
 	}
 
 	@GetMapping("/members")

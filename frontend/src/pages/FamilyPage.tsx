@@ -10,9 +10,11 @@ import {
   Gamepad2,
   ExternalLink,
   RefreshCw,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/format';
+import { FamilyAvatarModal } from '../components/FamilyAvatarModal';
 import {
   formatLastSeen,
   isOnlineStatus,
@@ -22,11 +24,12 @@ import {
 } from '../hooks/useFamilyPresence';
 
 export const FamilyPage: React.FC = () => {
-  const { member, allMembers } = useAuth();
+  const { member, allMembers, refreshMe } = useAuth();
   const { familyId } = useParams<{ familyId: string }>();
   const navigate = useNavigate();
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [copiedFamilyLink, setCopiedFamilyLink] = useState(false);
+  const [familyAvatarModalOpen, setFamilyAvatarModalOpen] = useState(false);
 
   const isAdmin = member?.role === 'ADMIN';
   const activeCount = allMembers.filter((m) => m.active).length;
@@ -159,11 +162,30 @@ export const FamilyPage: React.FC = () => {
       )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-extrabold text-white">
-            <Users className="h-6 w-6 text-[#66c0f4]" />
-            <span>Integrantes da Família Steam ({activeCount}/6 ativos)</span>
-          </h1>
+        <div className="flex items-center gap-3.5">
+          {member?.familyAvatarUrl && (
+            <img
+              src={member.familyAvatarUrl}
+              alt={member.familyName}
+              className="h-12 w-12 shrink-0 rounded-2xl border border-slate-700 object-cover shadow"
+            />
+          )}
+          <div>
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-white">
+              {!member?.familyAvatarUrl && <Users className="h-6 w-6 text-[#66c0f4]" />}
+              <span>Integrantes da {member?.familyName || 'Família Steam'} ({activeCount}/6 ativos)</span>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setFamilyAvatarModalOpen(true)}
+                  title="Alterar foto de perfil da família"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#1b2838] px-2 py-1 text-[11px] font-bold text-slate-300 transition hover:border-[#66c0f4] hover:text-[#66c0f4]"
+                >
+                  <Camera className="h-3 w-3" />
+                  <span>Foto</span>
+                </button>
+              )}
+            </h1>
           <p className="mt-1 text-xs text-slate-400">
             Veja abaixo todos os integrantes cadastrados nesta Família Steam.
             {isAdmin && (
@@ -176,7 +198,8 @@ export const FamilyPage: React.FC = () => {
                 .
               </>
             )}
-          </p>
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#1b2838] px-3 py-2 text-[11px]">
@@ -348,6 +371,17 @@ export const FamilyPage: React.FC = () => {
           );
         })}
       </div>
+
+      <FamilyAvatarModal
+        open={familyAvatarModalOpen}
+        currentAvatarUrl={member?.familyAvatarUrl ?? null}
+        familyName={member?.familyName || 'Família Steam'}
+        onClose={() => setFamilyAvatarModalOpen(false)}
+        onSaved={async () => {
+          await refreshMe();
+          setSuccessMsg('Foto de perfil da família atualizada.');
+        }}
+      />
     </div>
   );
 };

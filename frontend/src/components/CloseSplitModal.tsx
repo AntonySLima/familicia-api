@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { X, Lock, ShoppingCart, AlertTriangle } from 'lucide-react';
+import { X, Lock, ShoppingCart, AlertTriangle, Zap, Clock } from 'lucide-react';
 import { splitApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import type { SplitResponse } from '../types/api';
+import type { PaymentConfigResponse, SplitResponse } from '../types/api';
 import { extractErrorMessage, formatCurrency } from '../utils/format';
 
 interface CloseSplitModalProps {
@@ -21,6 +21,8 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
   const { member, allMembers } = useAuth();
   const [buyerId, setBuyerId] = useState<string>('');
   const [finalTotalAmount, setFinalTotalAmount] = useState<string>('');
+  const [paymentDeadlineMinutes, setPaymentDeadlineMinutes] = useState<number>(60);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +30,9 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
     if (split && member) {
       setBuyerId(member.id);
       setFinalTotalAmount(split.totalAmount.toFixed(2));
+      setPaymentDeadlineMinutes(split.paymentDeadlineMinutes || 60);
       setError(null);
+      splitApi.getPaymentConfig().then(setPaymentConfig).catch(() => setPaymentConfig(null));
     }
   }, [split, member]);
 
@@ -50,6 +54,16 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
     }
   });
 
+  const payersCount = Math.max(0, count - 1);
+  const asaasActive = Boolean(paymentConfig?.asaasEnabled && payersCount > 0);
+  const estimatedTotalFees = asaasActive
+    ? Math.round(
+        (payersCount * (paymentConfig?.pixInFee ?? 0) + (paymentConfig?.pixOutFee ?? 0)) * 100
+      ) / 100
+    : 0;
+  const baseFeeShare = count > 0 ? Math.round((estimatedTotalFees / count) * 100) / 100 : 0;
+  const feeRemainder = Math.round((estimatedTotalFees - baseFeeShare * count) * 100) / 100;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -58,6 +72,7 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
       await splitApi.closeSplit(split.id, {
         buyerId,
         finalTotalAmount: parsedTotal,
+        paymentDeadlineMinutes: Math.min(10080, Math.max(5, paymentDeadlineMinutes || 60)),
       });
       onClosed();
       onClose();
@@ -146,6 +161,38 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
             />
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#171a21] px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+              <Clock className="h-3.5 w-3.5 text-[#66c0f4]" />
+              <span>Prazo para pagamento</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {[30, 60, 120].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setPaymentDeadlineMinutes(preset)}
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                    paymentDeadlineMinutes === preset
+                      ? 'bg-[#66c0f4] text-[#171a21]'
+                      : 'border border-slate-700 bg-[#1b2838] text-slate-300'
+                  }`}
+                >
+                  {preset === 60 ? '1h' : preset === 120 ? '2h' : `${preset}m`}
+                </button>
+              ))}
+              <input
+                type="number"
+                min={5}
+                max={10080}
+                value={paymentDeadlineMinutes}
+                onChange={(e) => setPaymentDeadlineMinutes(Number(e.target.value) || 60)}
+                className="w-16 rounded border border-slate-700 bg-[#1b2838] px-2 py-0.5 text-right text-xs font-bold text-white focus:border-[#66c0f4] focus:outline-none"
+              />
+              <span className="text-[10px] text-slate-400">min</span>
+            </div>
+          </div>
+
           {/* Preview das cotas sinalizando apenas o comprador */}
           <div className="rounded-lg border border-slate-800 bg-[#171a21] p-3">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -153,7 +200,9 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
             </p>
             <div className="space-y-1.5">
               {split.participants.map((p, idx) => {
-                const share = idx === adjustmentIndex ? baseShare + remainder : baseShare;
+                const gameShare = idx === adjustmentIndex ? baseShare + remainder : baseShare;
+                const feeShare = idx === adjustmentIndex ? baseFeeShare + feeRemainder : baseFeeShare;
+                const totalShare = gameShare + feeShare;
                 const isBuyer = p.member.id === buyerId;
                 return (
                   <div key={p.id} className="flex items-center justify-between text-xs">
@@ -166,12 +215,30 @@ export const CloseSplitModal: React.FC<CloseSplitModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className="font-bold text-white">{formatCurrency(share)}</span>
+                    <div className="text-right">
+                      <span className="font-bold text-white">{formatCurrency(totalShare)}</span>
+                      {feeShare > 0 && (
+                        <span className="ml-1 text-[10px] text-slate-400">
+                          (+{formatCurrency(feeShare)} taxa)
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          {asaasActive && (
+            <div className="flex items-start gap-2 rounded-lg border border-[#a4d007]/40 bg-[#a4d007]/10 p-3 text-[11px] text-slate-200">
+              <Zap className="mt-0.5 h-4 w-4 shrink-0 text-[#a4d007]" />
+              <span>
+                <strong>Validação automática Asaas ativa:</strong> as cotas serão confirmadas na hora via Pix. A taxa estimada de{' '}
+                <strong>{formatCurrency(estimatedTotalFees)}</strong> é diluída igualmente entre todos, e o valor líquido é repassado para{' '}
+                <strong>{selectedBuyer?.personaName}</strong> quando todos pagarem.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">

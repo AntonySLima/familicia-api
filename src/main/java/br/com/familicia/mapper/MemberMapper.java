@@ -13,6 +13,7 @@ public interface MemberMapper {
 
 	@Mapping(target = "familyId", source = "family.id")
 	@Mapping(target = "familyName", source = "family.name", defaultValue = "Família Steam")
+	@Mapping(target = "familyAvatarUrl", source = "family.avatarUrl")
 	@Mapping(target = "maskedPixKey", ignore = true)
 	@Mapping(target = "pixConfigured", expression = "java(member.hasPixConfigured())")
 	@Mapping(target = "steamApiKeyConfigured", expression = "java(member.hasSteamApiKeyConfigured())")

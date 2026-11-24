@@ -1,17 +1,22 @@
 import axios from 'axios';
 import type {
+  AddCommentResponse,
   CloseSplitRequest,
+  CommentSentiment,
   CreateSplitRequest,
   MemberResponse,
   ParticipantStatus,
   PixConfigRequest,
   PublicInviteInfoResponse,
   InviteResponse,
+  PaymentConfigResponse,
+  SplitCommentResponse,
   SplitResponse,
   SplitStatus,
   SteamFriendResponse,
   SteamGameSearchResponse,
   SteamPresenceResponse,
+  VoteType,
 } from '../types/api';
 
 const TOKEN_STORAGE_KEY = 'familicia_token';
@@ -97,6 +102,10 @@ export const memberApi = {
     const { data } = await api.put<MemberResponse>('/family/name', { name });
     return data;
   },
+  updateFamilyAvatar: async (avatarUrl: string | null) => {
+    const { data } = await api.put<MemberResponse>('/family/avatar', { avatarUrl });
+    return data;
+  },
   toggleMember: async (id: string) => {
     const { data } = await api.patch<MemberResponse>(`/members/${id}/toggle`);
     return data;
@@ -133,6 +142,10 @@ export const steamApi = {
 };
 
 export const splitApi = {
+  getPaymentConfig: async () => {
+    const { data } = await api.get<PaymentConfigResponse>('/splits/payment-config');
+    return data;
+  },
   listSplits: async (status?: SplitStatus, memberId?: string) => {
     const { data } = await api.get<SplitResponse[]>('/splits', {
       params: {
@@ -150,7 +163,10 @@ export const splitApi = {
     const { data } = await api.post<SplitResponse>('/splits', payload);
     return data;
   },
-  updateOpenSplit: async (id: string, payload: { gameTitle?: string; gameCoverUrl?: string; totalAmount?: number }) => {
+  updateOpenSplit: async (
+    id: string,
+    payload: { gameTitle?: string; gameCoverUrl?: string; totalAmount?: number; description?: string | null }
+  ) => {
     const { data } = await api.patch<SplitResponse>(`/splits/${id}`, payload);
     return data;
   },
@@ -173,8 +189,53 @@ export const splitApi = {
     );
     return data;
   },
+  syncParticipantPayment: async (splitId: string, participantId: string) => {
+    const { data } = await api.post<SplitResponse>(
+      `/splits/${splitId}/participants/${participantId}/sync-payment`
+    );
+    return data;
+  },
+  retryPayout: async (splitId: string) => {
+    const { data } = await api.post<SplitResponse>(`/splits/${splitId}/retry-payout`);
+    return data;
+  },
+  checkExpiration: async (splitId: string) => {
+    const { data } = await api.post<SplitResponse>(`/splits/${splitId}/check-expiration`);
+    return data;
+  },
+  retryRefund: async (splitId: string, participantId: string) => {
+    const { data } = await api.post<SplitResponse>(
+      `/splits/${splitId}/participants/${participantId}/retry-refund`
+    );
+    return data;
+  },
   deleteSplit: async (id: string) => {
     await api.delete(`/splits/${id}`);
+  },
+  voteSplit: async (id: string, voteType: VoteType, comment?: string) => {
+    const { data } = await api.put<SplitResponse>(`/splits/${id}/vote`, {
+      voteType,
+      comment: comment?.trim() || null,
+    });
+    return data;
+  },
+  removeVote: async (id: string) => {
+    const { data } = await api.delete<SplitResponse>(`/splits/${id}/vote`);
+    return data;
+  },
+  listComments: async (id: string) => {
+    const { data } = await api.get<SplitCommentResponse[]>(`/splits/${id}/comments`);
+    return data;
+  },
+  addComment: async (id: string, content: string, sentiment: CommentSentiment = 'NEUTRAL') => {
+    const { data } = await api.post<AddCommentResponse>(`/splits/${id}/comments`, {
+      content,
+      sentiment,
+    });
+    return data;
+  },
+  deleteComment: async (splitId: string, commentId: string) => {
+    await api.delete(`/splits/${splitId}/comments/${commentId}`);
   },
   getPublicSplit: async (shareToken: string) => {
     const { data } = await api.get<SplitResponse>(`/public/splits/${shareToken}`);

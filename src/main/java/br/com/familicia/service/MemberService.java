@@ -18,6 +18,8 @@ import br.com.familicia.mapper.MemberMapper;
 import br.com.familicia.repository.FamilyInviteRepository;
 import br.com.familicia.repository.GameSplitRepository;
 import br.com.familicia.repository.MemberRepository;
+import br.com.familicia.repository.SplitCommentRepository;
+import br.com.familicia.repository.SplitVoteRepository;
 import br.com.familicia.repository.SteamFamilyRepository;
 import br.com.familicia.security.AuthenticatedMember;
 import br.com.familicia.util.CryptoUtil;
@@ -39,6 +41,8 @@ public class MemberService {
 	private final SteamFamilyRepository steamFamilyRepository;
 	private final GameSplitRepository gameSplitRepository;
 	private final FamilyInviteRepository familyInviteRepository;
+	private final SplitVoteRepository splitVoteRepository;
+	private final SplitCommentRepository splitCommentRepository;
 	private final SteamApiService steamApiService;
 	private final CryptoUtil cryptoUtil;
 	private final MemberMapper memberMapper;
@@ -344,6 +348,41 @@ public class MemberService {
 		return memberMapper.toResponse(adminMember);
 	}
 
+	/**
+	 * Permite ao administrador personalizar ou remover a foto de perfil da sua Familia Steam.
+	 */
+	@Transactional
+	public MemberResponse updateFamilyAvatar(AuthenticatedMember actor, String rawAvatarUrl) {
+		if (actor == null || !actor.isAdmin()) {
+			throw new ForbiddenOperationException(
+					"Apenas o administrador da Familia pode alterar a foto de perfil da familia"
+			);
+		}
+
+		String normalized = (rawAvatarUrl == null || rawAvatarUrl.isBlank()) ? null : rawAvatarUrl.trim();
+		if (normalized != null) {
+			if (normalized.length() > 60000) {
+				throw new BusinessRuleException("A imagem excede o tamanho maximo permitido");
+			}
+			boolean isHttpUrl = normalized.startsWith("https://") || normalized.startsWith("http://");
+			boolean isSafeDataUrl = normalized.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$");
+			if (!isHttpUrl && !isSafeDataUrl) {
+				throw new BusinessRuleException(
+						"Informe uma URL de imagem valida (http/https) ou envie um arquivo PNG, JPG, WEBP ou GIF"
+				);
+			}
+			if (isHttpUrl && normalized.length() > 1000) {
+				throw new BusinessRuleException("A URL da imagem deve ter no maximo 1000 caracteres");
+			}
+		}
+
+		Member adminMember = findEntityById(actor.id());
+		SteamFamily family = ensureFamilyForMember(adminMember);
+		family.setAvatarUrl(normalized);
+		steamFamilyRepository.save(family);
+		return memberMapper.toResponse(adminMember);
+	}
+
 	@Transactional
 	public MemberResponse addFamilyMemberByProfile(AuthenticatedMember actor, String profileUrl) {
 		requireAdmin(actor);
@@ -428,6 +467,8 @@ public class MemberService {
 				continue;
 			}
 			if (split.getCreatedBy().getId().equals(targetMemberId)) {
+				splitCommentRepository.deleteByGameSplitId(split.getId());
+				splitVoteRepository.deleteByGameSplitId(split.getId());
 				gameSplitRepository.delete(split);
 				continue;
 			}
@@ -436,6 +477,8 @@ public class MemberService {
 					.findFirst();
 			if (partOpt.isPresent()) {
 				if (split.getParticipants().size() <= 1) {
+					splitCommentRepository.deleteByGameSplitId(split.getId());
+					splitVoteRepository.deleteByGameSplitId(split.getId());
 					gameSplitRepository.delete(split);
 				} else {
 					split.removeParticipant(partOpt.get());
@@ -443,6 +486,9 @@ public class MemberService {
 				}
 			}
 		}
+
+		splitCommentRepository.deleteByMemberId(targetMemberId);
+		splitVoteRepository.deleteByMemberId(targetMemberId);
 
 		// Limpa convites criados ou usados pelo membro excluido
 		familyInviteRepository.findAllByOrderByCreatedAtDesc().forEach(invite -> {

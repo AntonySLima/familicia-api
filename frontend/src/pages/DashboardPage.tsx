@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Flame,
@@ -16,14 +16,28 @@ import {
   Sparkles,
   AlertTriangle,
   Gamepad2,
+  ThumbsUp,
+  ThumbsDown,
+  MessageCircle,
+  Camera,
+  Zap,
+  Clock,
 } from 'lucide-react';
 import { splitApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import type { ParticipantResponse, SplitResponse } from '../types/api';
-import { extractErrorMessage, formatCurrency, getInitials } from '../utils/format';
+import type { ParticipantResponse, SplitResponse, VoteType } from '../types/api';
+import {
+  extractErrorMessage,
+  formatCountdown,
+  formatCurrency,
+  formatDeadlineDuration,
+  getInitials,
+} from '../utils/format';
 import { SuggestGameModal } from '../components/SuggestGameModal';
 import { CloseSplitModal } from '../components/CloseSplitModal';
 import { PixPaymentModal } from '../components/PixPaymentModal';
+import { SuggestionCommentsModal } from '../components/SuggestionCommentsModal';
+import { FamilyAvatarModal } from '../components/FamilyAvatarModal';
 import { isOnlineStatus, presenceDotClass, useFamilyPresence } from '../hooks/useFamilyPresence';
 
 interface DashboardPageProps {
@@ -33,7 +47,7 @@ interface DashboardPageProps {
 type ActiveSplitTab = 'OPEN' | 'AWAITING_PAYMENT';
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig }) => {
-  const { member, allMembers } = useAuth();
+  const { member, allMembers, refreshMe } = useAuth();
   const { presenceByMemberId } = useFamilyPresence();
   const [searchParams, setSearchParams] = useSearchParams();
   const [splits, setSplits] = useState<SplitResponse[]>([]);
@@ -46,7 +60,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
   const [suggestModalOpen, setSuggestModalOpen] = useState(false);
+  const [familyAvatarModalOpen, setFamilyAvatarModalOpen] = useState(false);
   const [splitToClose, setSplitToClose] = useState<SplitResponse | null>(null);
+  const [commentsSplitId, setCommentsSplitId] = useState<string | null>(null);
+  const [votingSplitId, setVotingSplitId] = useState<string | null>(null);
+  const [cancelledBanner, setCancelledBanner] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const checkedExpiredIdsRef = useRef<Set<string>>(new Set());
   const [pixModalData, setPixModalData] = useState<{
     split: SplitResponse;
     participant: ParticipantResponse;
@@ -79,6 +99,42 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
   useEffect(() => {
     void loadSplits();
   }, [loadSplits, member?.id]);
+
+  const hasActiveDeadlines = useMemo(
+    () => splits.some((s) => s.status === 'AWAITING_PAYMENT' && Boolean(s.paymentDeadlineAt)),
+    [splits]
+  );
+
+  useEffect(() => {
+    if (!hasActiveDeadlines) return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [hasActiveDeadlines]);
+
+  useEffect(() => {
+    for (const s of splits) {
+      if (s.status !== 'AWAITING_PAYMENT' || !s.paymentDeadlineAt) continue;
+      const deadlineMs = new Date(s.paymentDeadlineAt).getTime();
+      if (!Number.isNaN(deadlineMs) && nowMs >= deadlineMs && !checkedExpiredIdsRef.current.has(s.id)) {
+        checkedExpiredIdsRef.current.add(s.id);
+        void splitApi
+          .checkExpiration(s.id)
+          .then((updated) => {
+            setSplits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            if (updated.status === 'CANCELLED') {
+              setCancelledBanner(
+                `O prazo de "${updated.gameTitle}" expirou. As cotas pagas foram estornadas automaticamente.`
+              );
+              setTimeout(() => setCancelledBanner(null), 6000);
+            }
+          })
+          .catch(() => {
+            checkedExpiredIdsRef.current.delete(s.id);
+          });
+      }
+    }
+  }, [splits, nowMs]);
 
   // Verifica se o usuario logado possui alguma cota Pix PENDENTE em rateios AWAITING_PAYMENT
   const pendingDebtInfo = useMemo(() => {
@@ -177,6 +233,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
     }
   };
 
+  const handleSplitUpdated = useCallback((updated: SplitResponse) => {
+    setSplits((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  }, []);
+
+  const handleRetryPayout = async (splitId: string) => {
+    setActionError(null);
+    try {
+      const updated = await splitApi.retryPayout(splitId);
+      handleSplitUpdated(updated);
+    } catch (err) {
+      setActionError(extractErrorMessage(err));
+    }
+  };
+
+  const handleSplitCancelledNotice = useCallback((cancelled: SplitResponse) => {
+    setCancelledBanner(
+      `A sugestão "${cancelled.gameTitle}" foi removida pela maioria dos votos da família.`
+    );
+    setTimeout(() => setCancelledBanner(null), 4500);
+  }, []);
+
+  const handleQuickVote = async (split: SplitResponse, voteType: VoteType) => {
+    if (votingSplitId) return;
+    setActionError(null);
+    setVotingSplitId(split.id);
+    try {
+      const updated =
+        split.voteSummary?.myVote === voteType
+          ? await splitApi.removeVote(split.id)
+          : await splitApi.voteSplit(split.id, voteType);
+      handleSplitUpdated(updated);
+      if (updated.status === 'CANCELLED') {
+        handleSplitCancelledNotice(updated);
+      }
+    } catch (err) {
+      setActionError(extractErrorMessage(err));
+    } finally {
+      setVotingSplitId(null);
+    }
+  };
+
+  const commentsSplit = useMemo(
+    () => splits.find((s) => s.id === commentsSplitId) || null,
+    [splits, commentsSplitId]
+  );
+
   const handleCopyPublicLink = async (split: SplitResponse) => {
     const url = `${window.location.origin}/cobranca/${split.shareToken}`;
     await navigator.clipboard.writeText(url);
@@ -188,16 +290,54 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
-      {/* Topo Enxuto: Titulo Jogos & Rateios + Botao Sugerir Jogo */}
+      {/* Topo Enxuto: Foto + Nome da Familia + Botao Sugerir Jogo */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-[#1b2838] p-5 shadow-lg">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-xl font-extrabold text-white">
-            <Gamepad2 className="h-6 w-6 text-[#66c0f4]" />
-            <span>Jogos & Rateios da Família</span>
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Sugira jogos da Steam para a família, entre nos rateios abertos e acompanhe as cobranças Pix em andamento.
-          </p>
+        <div className="flex items-center gap-4">
+          {member?.role === 'ADMIN' ? (
+            <button
+              type="button"
+              onClick={() => setFamilyAvatarModalOpen(true)}
+              title="Alterar foto de perfil da família"
+              className="group relative shrink-0 focus:outline-none"
+            >
+              {member.familyAvatarUrl ? (
+                <img
+                  src={member.familyAvatarUrl}
+                  alt={member.familyName}
+                  className="h-14 w-14 rounded-2xl border border-slate-700 object-cover shadow transition group-hover:opacity-85"
+                />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-700 bg-[#171a21] text-[#66c0f4] shadow transition group-hover:border-[#66c0f4]">
+                  <Gamepad2 className="h-7 w-7" />
+                </div>
+              )}
+              <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-[#171a21] text-slate-200 shadow transition group-hover:bg-[#66c0f4] group-hover:text-[#171a21]">
+                <Camera className="h-3 w-3" />
+              </span>
+            </button>
+          ) : member?.familyAvatarUrl ? (
+            <img
+              src={member.familyAvatarUrl}
+              alt={member.familyName}
+              className="h-14 w-14 shrink-0 rounded-2xl border border-slate-700 object-cover shadow"
+            />
+          ) : (
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-slate-700 bg-[#171a21] text-[#66c0f4] shadow">
+              <Gamepad2 className="h-7 w-7" />
+            </div>
+          )}
+
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Jogos & Rateios
+            </p>
+            <h1 className="text-xl font-extrabold text-white">
+              {member?.familyName || 'Família Steam'}
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Sugira jogos da Steam para a família, entre nos rateios abertos e acompanhe as cobranças Pix em andamento.
+            </p>
+          </div>
         </div>
 
         <button
@@ -365,6 +505,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
         </div>
       )}
 
+      {cancelledBanner && (
+        <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-300">
+          {cancelledBanner}
+        </div>
+      )}
+
       {/* Listagem de Cards */}
       {loading ? (
         <div className="py-16 text-center text-sm text-slate-400">Carregando rateios...</div>
@@ -479,6 +625,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
                     <>
                       {/* Etapa 1: Sugestao Aberta */}
                       <div>
+                        {split.description && (
+                          <div className="mb-3 rounded-xl border border-slate-800 bg-[#171a21] px-3 py-2.5">
+                            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              Mensagem de {split.createdBy.personaName}
+                            </p>
+                            <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200">
+                              {split.description}
+                            </p>
+                          </div>
+                        )}
+
                         <p className="mb-2 text-xs font-semibold text-slate-300">
                           Quem já entrou ({participantCount}/6):
                         </p>
@@ -519,7 +676,93 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
                               </span>
                             </div>
                           )}
+
+                          <div className="mt-1.5 flex items-center justify-between border-t border-slate-800/80 pt-1.5 text-[11px] text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-[#66c0f4]" />
+                              Prazo após fechar:
+                            </span>
+                            <span className="font-bold text-slate-200">
+                              {formatDeadlineDuration(split.paymentDeadlineMinutes)}
+                            </span>
+                          </div>
                         </div>
+
+                        {/* Barra compacta de Votos e Comentarios */}
+                        {(() => {
+                          const isCreator = split.createdBy.id === member?.id;
+                          const voteSummary = split.voteSummary;
+                          const approveCount = voteSummary?.approveCount ?? 0;
+                          const rejectCount = voteSummary?.rejectCount ?? 0;
+                          const requiredToCancel = voteSummary?.rejectionsRequiredToCancel ?? 0;
+                          const commentCount = voteSummary?.commentCount ?? 0;
+                          const myVote = voteSummary?.myVote ?? null;
+                          const isVotingThis = votingSplitId === split.id;
+
+                          return (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#171a21] px-3 py-2">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isCreator || isVotingThis}
+                                  onClick={() => handleQuickVote(split, 'APPROVE')}
+                                  title={
+                                    isCreator
+                                      ? 'Quem sugeriu o jogo não pode votar, apenas comentar'
+                                      : myVote === 'APPROVE'
+                                        ? 'Remover voto de aprovação'
+                                        : 'Aprovar sugestão'
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                    myVote === 'APPROVE'
+                                      ? 'border-[#a4d007]/60 bg-[#a4d007]/15 text-[#a4d007]'
+                                      : 'border-slate-700 bg-[#1b2838] text-slate-300 hover:border-[#a4d007]/50 hover:text-[#a4d007]'
+                                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                                >
+                                  <ThumbsUp className="h-3.5 w-3.5" />
+                                  <span>{approveCount}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isCreator || isVotingThis}
+                                  onClick={() => handleQuickVote(split, 'REJECT')}
+                                  title={
+                                    isCreator
+                                      ? 'Quem sugeriu o jogo não pode votar, apenas comentar'
+                                      : myVote === 'REJECT'
+                                        ? 'Remover voto para remover'
+                                        : requiredToCancel > 0
+                                          ? `Votar para remover (${rejectCount}/${requiredToCancel} votos necessários)`
+                                          : 'Votar para remover sugestão'
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                    myVote === 'REJECT'
+                                      ? 'border-red-500/60 bg-red-500/15 text-red-400'
+                                      : 'border-slate-700 bg-[#1b2838] text-slate-300 hover:border-red-500/50 hover:text-red-400'
+                                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                                >
+                                  <ThumbsDown className="h-3.5 w-3.5" />
+                                  <span>
+                                    {rejectCount}
+                                    {requiredToCancel > 0 ? `/${requiredToCancel}` : ''}
+                                  </span>
+                                </button>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setCommentsSplitId(split.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#1b2838] px-2.5 py-1 text-[11px] font-bold text-slate-300 transition hover:border-[#66c0f4] hover:text-[#66c0f4]"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                <span>
+                                  Comentários{commentCount > 0 ? ` (${commentCount})` : ''}
+                                </span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -590,11 +833,20 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
                       {/* Etapa 2: Cobrancas Pix */}
                       <div>
                         <div className="mb-2 flex items-center justify-between text-xs text-slate-300">
-                          <span>
-                            Progresso: <strong>{paidCount}/{participantCount}</strong> pagos
+                          <span className="flex items-center gap-1.5">
+                            <span>
+                              Progresso: <strong>{paidCount}/{participantCount}</strong> pagos
+                            </span>
+                            {split.asaasManaged && (
+                              <span className="inline-flex items-center gap-1 rounded bg-[#a4d007]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#a4d007]">
+                                <Zap className="h-2.5 w-2.5" />
+                                Asaas
+                              </span>
+                            )}
                           </span>
                           <span className="font-bold text-[#a4d007]">
-                            {formatCurrency(split.totalPaid)} / {formatCurrency(split.totalAmount)}
+                            {formatCurrency(split.totalPaid)} /{' '}
+                            {formatCurrency(split.totalAmount + (split.pixFeeTotal ?? 0))}
                           </span>
                         </div>
                         <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-[#171a21]">
@@ -603,6 +855,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
                             style={{ width: `${progressPercent}%` }}
                           />
                         </div>
+
+                        {split.paymentDeadlineAt && (() => {
+                          const countdown = formatCountdown(split.paymentDeadlineAt, nowMs);
+                          const isUrgent = !countdown.expired && countdown.remainingMs < 10 * 60 * 1000;
+                          return (
+                            <div
+                              className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
+                                countdown.expired || isUrgent
+                                  ? 'border-red-500/40 bg-red-500/10 text-red-300'
+                                  : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 font-semibold">
+                                <Clock className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                  {countdown.expired
+                                    ? 'Prazo encerrado — processando estorno...'
+                                    : 'Prazo restante para quitar:'}
+                                </span>
+                              </span>
+                              <span className="font-mono text-xs font-extrabold">{countdown.label}</span>
+                            </div>
+                          );
+                        })()}
 
                         <div className="space-y-2">
                           {split.participants.map((p) => {
@@ -690,6 +966,54 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
                             );
                           })}
                         </div>
+
+                        {(split.voteSummary?.commentCount ?? 0) > 0 && (
+                          <div className="mt-3 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setCommentsSplitId(split.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#171a21] px-2.5 py-1 text-[11px] font-bold text-slate-300 transition hover:border-[#66c0f4] hover:text-[#66c0f4]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              <span>Ver comentários ({split.voteSummary.commentCount})</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {split.asaasManaged && split.payoutStatus !== 'NOT_APPLICABLE' && (
+                          <div className="mt-3 rounded-lg border border-slate-800 bg-[#171a21] px-3 py-2 text-[11px]">
+                            {split.payoutStatus === 'PENDING' && (
+                              <span className="text-slate-300">
+                                ⚡ Repasse consolidado de{' '}
+                                <strong className="text-white">
+                                  {formatCurrency(split.payoutAmount)}
+                                </strong>{' '}
+                                será enviado automaticamente para{' '}
+                                <strong>{split.buyer?.personaName}</strong> quando todos pagarem.
+                              </span>
+                            )}
+                            {split.payoutStatus === 'COMPLETED' && (
+                              <span className="font-semibold text-[#a4d007]">
+                                ✓ Repasse consolidado de {formatCurrency(split.payoutAmount)} enviado para{' '}
+                                {split.buyer?.personaName}.
+                              </span>
+                            )}
+                            {split.payoutStatus === 'FAILED' && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-red-400">
+                                <span>
+                                  Falha no repasse: {split.payoutErrorMessage || 'erro no Asaas'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryPayout(split.id)}
+                                  className="rounded bg-red-500/20 px-2 py-1 text-[10px] font-bold text-red-300 hover:bg-red-500/30"
+                                >
+                                  Reenviar repasse
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </>
                   )}
@@ -721,6 +1045,30 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onOpenPixConfig })
         split={pixModalData?.split || null}
         participant={pixModalData?.participant || null}
         onClose={() => setPixModalData(null)}
+        allowSync
+        onSplitUpdated={(updated) => {
+          handleSplitUpdated(updated);
+          setPixModalData((prev) => {
+            if (!prev) return null;
+            const nextPart = updated.participants.find((p) => p.id === prev.participant.id);
+            return nextPart ? { split: updated, participant: nextPart } : null;
+          });
+        }}
+      />
+
+      <SuggestionCommentsModal
+        split={commentsSplit}
+        onClose={() => setCommentsSplitId(null)}
+        onSplitUpdated={handleSplitUpdated}
+        onSplitCancelled={handleSplitCancelledNotice}
+      />
+
+      <FamilyAvatarModal
+        open={familyAvatarModalOpen}
+        currentAvatarUrl={member?.familyAvatarUrl ?? null}
+        familyName={member?.familyName || 'Família Steam'}
+        onClose={() => setFamilyAvatarModalOpen(false)}
+        onSaved={refreshMe}
       />
 
       {/* Animacao flutuante de Pagamento Confirmado ao dar Baixa */}

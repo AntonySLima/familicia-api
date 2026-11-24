@@ -67,6 +67,12 @@ public class MemberDtos {
 	) {
 	}
 
+	public record UpdateFamilyAvatarRequest(
+			@Size(max = 60000, message = "A imagem da familia e muito grande (limite ~45KB apos compressao)")
+			String avatarUrl
+	) {
+	}
+
 	public record AddMemberByProfileRequest(
 			@NotBlank(message = "Informe o link do perfil Steam ou SteamID")
 			@Size(max = 300, message = "O link do perfil deve ter no maximo 300 caracteres")
@@ -78,6 +84,7 @@ public class MemberDtos {
 			UUID id,
 			UUID familyId,
 			String familyName,
+			String familyAvatarUrl,
 			String steamId,
 			String personaName,
 			String avatarUrl,

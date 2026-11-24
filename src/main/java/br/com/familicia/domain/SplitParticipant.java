@@ -13,6 +13,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -59,6 +60,15 @@ public class SplitParticipant {
 	@Column(name = "tx_id", length = 25)
 	private String txId;
 
+	@Column(name = "asaas_qr_code_id", length = 100)
+	private String asaasQrCodeId;
+
+	@Column(name = "asaas_payment_id", length = 100)
+	private String asaasPaymentId;
+
+	@Column(name = "pix_fee_share", precision = 12, scale = 2)
+	private BigDecimal pixFeeShare;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false, length = 20)
 	@Builder.Default
@@ -66,6 +76,18 @@ public class SplitParticipant {
 
 	@Column(name = "paid_at")
 	private Instant paidAt;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "refund_status", length = 20)
+	@Builder.Default
+	@Getter(AccessLevel.NONE)
+	private RefundStatus refundStatus = RefundStatus.NOT_APPLICABLE;
+
+	@Column(name = "refunded_at")
+	private Instant refundedAt;
+
+	@Column(name = "refund_error_message", length = 500)
+	private String refundErrorMessage;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -78,5 +100,12 @@ public class SplitParticipant {
 		if (status == null) {
 			status = ParticipantStatus.JOINED;
 		}
+		if (refundStatus == null) {
+			refundStatus = RefundStatus.NOT_APPLICABLE;
+		}
+	}
+
+	public RefundStatus getRefundStatus() {
+		return refundStatus != null ? refundStatus : RefundStatus.NOT_APPLICABLE;
 	}
 }

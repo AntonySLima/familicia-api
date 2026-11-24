@@ -15,6 +15,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -61,6 +62,9 @@ public class GameSplit {
 	@Column(name = "game_cover_url", length = 500)
 	private String gameCoverUrl;
 
+	@Column(name = "description", length = 500)
+	private String description;
+
 	@Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
 	private BigDecimal totalAmount;
 
@@ -71,6 +75,46 @@ public class GameSplit {
 	@Column(name = "status", nullable = false, length = 30)
 	@Builder.Default
 	private SplitStatus status = SplitStatus.OPEN;
+
+	@Column(name = "asaas_managed")
+	@Builder.Default
+	@Getter(AccessLevel.NONE)
+	private Boolean asaasManaged = false;
+
+	@Column(name = "pix_fee_total", precision = 12, scale = 2)
+	private BigDecimal pixFeeTotal;
+
+	@Column(name = "payout_amount", precision = 12, scale = 2)
+	private BigDecimal payoutAmount;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "payout_status", length = 20)
+	@Builder.Default
+	@Getter(AccessLevel.NONE)
+	private PayoutStatus payoutStatus = PayoutStatus.NOT_APPLICABLE;
+
+	@Column(name = "asaas_transfer_id", length = 100)
+	private String asaasTransferId;
+
+	@Column(name = "payout_completed_at")
+	private Instant payoutCompletedAt;
+
+	@Column(name = "payout_error_message", length = 500)
+	private String payoutErrorMessage;
+
+	@Column(name = "payment_deadline_minutes")
+	@Builder.Default
+	@Getter(AccessLevel.NONE)
+	private Integer paymentDeadlineMinutes = 60;
+
+	@Column(name = "closed_at")
+	private Instant closedAt;
+
+	@Column(name = "payment_deadline_at")
+	private Instant paymentDeadlineAt;
+
+	@Column(name = "expired_at")
+	private Instant expiredAt;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -91,6 +135,27 @@ public class GameSplit {
 		if (status == null) {
 			status = SplitStatus.OPEN;
 		}
+		if (asaasManaged == null) {
+			asaasManaged = false;
+		}
+		if (payoutStatus == null) {
+			payoutStatus = PayoutStatus.NOT_APPLICABLE;
+		}
+		if (paymentDeadlineMinutes == null || paymentDeadlineMinutes < 5) {
+			paymentDeadlineMinutes = 60;
+		}
+	}
+
+	public boolean isAsaasManaged() {
+		return Boolean.TRUE.equals(asaasManaged);
+	}
+
+	public PayoutStatus getPayoutStatus() {
+		return payoutStatus != null ? payoutStatus : PayoutStatus.NOT_APPLICABLE;
+	}
+
+	public Integer getPaymentDeadlineMinutes() {
+		return (paymentDeadlineMinutes != null && paymentDeadlineMinutes >= 5) ? paymentDeadlineMinutes : 60;
 	}
 
 	public void addParticipant(SplitParticipant participant) {

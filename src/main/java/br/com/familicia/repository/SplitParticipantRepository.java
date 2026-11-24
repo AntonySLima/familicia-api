@@ -9,4 +9,8 @@ import java.util.UUID;
 public interface SplitParticipantRepository extends JpaRepository<SplitParticipant, UUID> {
 
 	Optional<SplitParticipant> findByIdAndGameSplitId(UUID id, UUID gameSplitId);
+
+	Optional<SplitParticipant> findByAsaasQrCodeId(String asaasQrCodeId);
+
+	Optional<SplitParticipant> findByAsaasPaymentId(String asaasPaymentId);
 }

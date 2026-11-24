@@ -12,11 +12,13 @@ import {
   Share2,
   ArrowLeft,
   Pencil,
+  Camera,
 } from 'lucide-react';
 import { memberApi, steamApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type { SteamFriendResponse } from '../types/api';
 import { extractErrorMessage, getInitials } from '../utils/format';
+import { FamilyAvatarModal } from '../components/FamilyAvatarModal';
 
 const DEMO_STEAM_IDS = new Set([
   '76561198000000001',
@@ -30,9 +32,10 @@ export const AdminConsolePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // --- Estado: Nome da Familia ---
+  // --- Estado: Nome e Foto da Familia ---
   const [familyNameInput, setFamilyNameInput] = useState(member?.familyName ?? '');
   const [savingFamilyName, setSavingFamilyName] = useState(false);
+  const [familyAvatarModalOpen, setFamilyAvatarModalOpen] = useState(false);
 
   useEffect(() => {
     setFamilyNameInput(member?.familyName ?? '');
@@ -203,9 +206,17 @@ export const AdminConsolePage: React.FC = () => {
       {/* Cabecalho do Console Admin */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#66c0f4]/40 bg-gradient-to-r from-[#1b2838] via-[#2a475e]/70 to-[#1b2838] p-5 shadow-xl">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#66c0f4] text-[#171a21] shadow-lg">
-            <Shield className="h-6 w-6" />
-          </div>
+          {member?.familyAvatarUrl ? (
+            <img
+              src={member.familyAvatarUrl}
+              alt={member.familyName}
+              className="h-12 w-12 rounded-2xl border border-slate-700 object-cover shadow-lg"
+            />
+          ) : (
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#66c0f4] text-[#171a21] shadow-lg">
+              <Shield className="h-6 w-6" />
+            </div>
+          )}
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-[#66c0f4]/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#66c0f4]">
@@ -260,16 +271,27 @@ export const AdminConsolePage: React.FC = () => {
       )}
 
       <div className="space-y-6">
-        {/* 0. Nome da Familia */}
+        {/* 0. Nome e Foto da Familia */}
         <div className="rounded-2xl border border-slate-800 bg-[#1b2838] p-5 shadow-xl">
-          <div className="mb-4">
-            <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
-              <Pencil className="h-5 w-5 text-[#66c0f4]" />
-              <span>Nome da Família</span>
-            </h2>
-            <p className="text-xs text-slate-400">
-              Esse nome aparece para todos os membros no menu, no resumo e nas imagens de orçamento.
-            </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+                <Pencil className="h-5 w-5 text-[#66c0f4]" />
+                <span>Nome e Foto da Família</span>
+              </h2>
+              <p className="text-xs text-slate-400">
+                Esse nome e foto aparecem para todos os membros na página de rateios, na página da família e no resumo.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setFamilyAvatarModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#171a21] px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-[#66c0f4] hover:text-[#66c0f4]"
+            >
+              <Camera className="h-4 w-4" />
+              <span>Alterar foto da família</span>
+            </button>
           </div>
 
           <form onSubmit={handleSaveFamilyName} className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -515,6 +537,17 @@ export const AdminConsolePage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <FamilyAvatarModal
+        open={familyAvatarModalOpen}
+        currentAvatarUrl={member?.familyAvatarUrl ?? null}
+        familyName={member?.familyName || 'Família Steam'}
+        onClose={() => setFamilyAvatarModalOpen(false)}
+        onSaved={async () => {
+          await refreshMe();
+          setSuccessMsg('Foto de perfil da família atualizada.');
+        }}
+      />
     </div>
   );
 };

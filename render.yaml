@@ -39,6 +39,22 @@ services:
         value: "false"
       - key: FAMILICIA_MAX_ACTIVE_MEMBERS
         value: "6"
+      - key: ASAAS_ENABLED
+        value: "false"
+      - key: ASAAS_BASE_URL
+        value: "https://api.asaas.com/v3"
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_PIX_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false
+      - key: ASAAS_PIX_IN_FEE
+        value: "0.99"
+      - key: ASAAS_PIX_OUT_FEE
+        value: "0.00"
+      - key: ASAAS_AUTO_PAYOUT_ENABLED
+        value: "true"
 
 databases:
   - name: familicia-db

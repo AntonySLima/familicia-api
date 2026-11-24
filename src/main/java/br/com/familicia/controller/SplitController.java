@@ -1,11 +1,16 @@
 package br.com.familicia.controller;
 
 import br.com.familicia.domain.SplitStatus;
+import br.com.familicia.dto.SplitDtos.AddCommentResponse;
 import br.com.familicia.dto.SplitDtos.CloseSplitRequest;
+import br.com.familicia.dto.SplitDtos.CreateCommentRequest;
 import br.com.familicia.dto.SplitDtos.CreateSplitRequest;
+import br.com.familicia.dto.SplitDtos.PaymentConfigResponse;
+import br.com.familicia.dto.SplitDtos.SplitCommentResponse;
 import br.com.familicia.dto.SplitDtos.SplitResponse;
 import br.com.familicia.dto.SplitDtos.UpdateOpenSplitRequest;
 import br.com.familicia.dto.SplitDtos.UpdateParticipantStatusRequest;
+import br.com.familicia.dto.SplitDtos.VoteSplitRequest;
 import br.com.familicia.security.AuthenticatedMember;
 import br.com.familicia.service.SplitService;
 import jakarta.validation.Valid;
@@ -18,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,6 +38,11 @@ import java.util.UUID;
 public class SplitController {
 
 	private final SplitService splitService;
+
+	@GetMapping("/payment-config")
+	public ResponseEntity<PaymentConfigResponse> getPaymentConfig() {
+		return ResponseEntity.ok(splitService.getPaymentConfig());
+	}
 
 	@GetMapping
 	public ResponseEntity<List<SplitResponse>> listSplits(
@@ -52,8 +63,11 @@ public class SplitController {
 	}
 
 	@GetMapping("/{id}")
-	public ResponseEntity<SplitResponse> getSplit(@PathVariable UUID id) {
-		return ResponseEntity.ok(splitService.getSplitById(id));
+	public ResponseEntity<SplitResponse> getSplit(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id
+	) {
+		return ResponseEntity.ok(splitService.getSplitById(principal, id));
 	}
 
 	@PatchMapping("/{id}")
@@ -100,6 +114,84 @@ public class SplitController {
 		return ResponseEntity.ok(
 				splitService.updateParticipantPaymentStatus(principal, splitId, participantId, request)
 		);
+	}
+
+	@PostMapping("/{splitId}/participants/{participantId}/sync-payment")
+	public ResponseEntity<SplitResponse> syncParticipantPayment(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID splitId,
+			@PathVariable UUID participantId
+	) {
+		return ResponseEntity.ok(splitService.syncParticipantPayment(principal, splitId, participantId));
+	}
+
+	@PostMapping("/{id}/retry-payout")
+	public ResponseEntity<SplitResponse> retryPayout(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id
+	) {
+		return ResponseEntity.ok(splitService.retryConsolidatedPayout(principal, id));
+	}
+
+	@PostMapping("/{id}/check-expiration")
+	public ResponseEntity<SplitResponse> checkExpiration(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id
+	) {
+		return ResponseEntity.ok(splitService.checkSplitExpiration(principal, id));
+	}
+
+	@PostMapping("/{splitId}/participants/{participantId}/retry-refund")
+	public ResponseEntity<SplitResponse> retryRefund(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID splitId,
+			@PathVariable UUID participantId
+	) {
+		return ResponseEntity.ok(splitService.retryParticipantRefund(principal, splitId, participantId));
+	}
+
+	@PutMapping("/{id}/vote")
+	public ResponseEntity<SplitResponse> voteOnSplit(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id,
+			@Valid @RequestBody VoteSplitRequest request
+	) {
+		return ResponseEntity.ok(splitService.voteOnSplit(principal, id, request));
+	}
+
+	@DeleteMapping("/{id}/vote")
+	public ResponseEntity<SplitResponse> removeVote(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id
+	) {
+		return ResponseEntity.ok(splitService.removeVote(principal, id));
+	}
+
+	@GetMapping("/{id}/comments")
+	public ResponseEntity<List<SplitCommentResponse>> listComments(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id
+	) {
+		return ResponseEntity.ok(splitService.listComments(principal, id));
+	}
+
+	@PostMapping("/{id}/comments")
+	public ResponseEntity<AddCommentResponse> addComment(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID id,
+			@Valid @RequestBody CreateCommentRequest request
+	) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(splitService.addComment(principal, id, request));
+	}
+
+	@DeleteMapping("/{splitId}/comments/{commentId}")
+	public ResponseEntity<Void> deleteComment(
+			@AuthenticationPrincipal AuthenticatedMember principal,
+			@PathVariable UUID splitId,
+			@PathVariable UUID commentId
+	) {
+		splitService.deleteComment(principal, splitId, commentId);
+		return ResponseEntity.noContent().build();
 	}
 
 	@DeleteMapping("/{id}")

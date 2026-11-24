@@ -35,6 +35,9 @@ public class SteamFamily {
 	@Column(name = "owner_steam_id", nullable = false, length = 32)
 	private String ownerSteamId;
 
+	@Column(name = "avatar_url", columnDefinition = "TEXT")
+	private String avatarUrl;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 

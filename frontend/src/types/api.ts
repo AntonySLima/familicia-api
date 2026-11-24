@@ -2,11 +2,16 @@ export type MemberRole = 'ADMIN' | 'MEMBER';
 export type PixKeyType = 'CPF' | 'PHONE' | 'EMAIL' | 'RANDOM';
 export type SplitStatus = 'OPEN' | 'AWAITING_PAYMENT' | 'COMPLETED' | 'CANCELLED';
 export type ParticipantStatus = 'JOINED' | 'PENDING' | 'PAID';
+export type PayoutStatus = 'NOT_APPLICABLE' | 'PENDING' | 'COMPLETED' | 'FAILED';
+export type RefundStatus = 'NOT_APPLICABLE' | 'COMPLETED' | 'FAILED';
+export type VoteType = 'APPROVE' | 'REJECT';
+export type CommentSentiment = 'APPROVE' | 'REJECT' | 'NEUTRAL';
 
 export interface MemberResponse {
   id: string;
   familyId: string;
   familyName: string;
+  familyAvatarUrl: string | null;
   steamId: string;
   personaName: string;
   avatarUrl: string | null;
@@ -30,14 +35,51 @@ export interface MemberSummaryResponse {
   pixConfigured: boolean;
 }
 
+export interface PaymentConfigResponse {
+  asaasEnabled: boolean;
+  pixInFee: number;
+  pixOutFee: number;
+  autoPayoutEnabled: boolean;
+}
+
 export interface ParticipantResponse {
   id: string;
   member: MemberSummaryResponse;
   amountOwed: number;
+  pixFeeShare: number | null;
   pixPayload: string | null;
   txId: string | null;
+  asaasQrCodeId: string | null;
   status: ParticipantStatus;
   paidAt: string | null;
+  refundStatus: RefundStatus;
+  refundedAt: string | null;
+  refundErrorMessage: string | null;
+}
+
+export interface SplitVoteSummary {
+  approveCount: number;
+  rejectCount: number;
+  eligibleVotersCount: number;
+  rejectionsRequiredToCancel: number;
+  myVote: VoteType | null;
+  commentCount: number;
+  approvers: MemberSummaryResponse[];
+  rejectors: MemberSummaryResponse[];
+}
+
+export interface SplitCommentResponse {
+  id: string;
+  splitId: string;
+  member: MemberSummaryResponse;
+  sentiment: CommentSentiment;
+  content: string;
+  createdAt: string;
+}
+
+export interface AddCommentResponse {
+  comment: SplitCommentResponse;
+  split: SplitResponse;
 }
 
 export interface SplitResponse {
@@ -46,15 +88,27 @@ export interface SplitResponse {
   steamAppId: number | null;
   gameTitle: string;
   gameCoverUrl: string | null;
+  description: string | null;
   totalAmount: number;
   totalPaid: number;
   totalPending: number;
   status: SplitStatus;
+  asaasManaged: boolean;
+  pixFeeTotal: number | null;
+  payoutAmount: number | null;
+  payoutStatus: PayoutStatus;
+  payoutCompletedAt: string | null;
+  payoutErrorMessage: string | null;
+  paymentDeadlineMinutes: number;
+  closedAt: string | null;
+  paymentDeadlineAt: string | null;
+  expiredAt: string | null;
   purchaseDate: string | null;
   createdAt: string;
   createdBy: MemberSummaryResponse;
   buyer: MemberSummaryResponse | null;
   participants: ParticipantResponse[];
+  voteSummary: SplitVoteSummary;
 }
 
 export interface AuthTokenResponse {
@@ -105,12 +159,15 @@ export interface CreateSplitRequest {
   gameCoverUrl?: string | null;
   totalAmount: number;
   participantMemberIds?: string[];
+  description?: string | null;
+  paymentDeadlineMinutes?: number;
 }
 
 export interface CloseSplitRequest {
   buyerId?: string;
   finalTotalAmount?: number;
   purchaseDate?: string;
+  paymentDeadlineMinutes?: number;
 }
 
 export interface PixConfigRequest {
