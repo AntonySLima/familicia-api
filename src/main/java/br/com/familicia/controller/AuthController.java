@@ -1,6 +1,5 @@
 package br.com.familicia.controller;
 
-import br.com.familicia.dto.AuthDtos.AdminLoginRequest;
 import br.com.familicia.dto.AuthDtos.AuthTokenResponse;
 import br.com.familicia.dto.AuthDtos.DevLoginRequest;
 import br.com.familicia.dto.AuthDtos.SteamLoginResult;
@@ -33,14 +32,6 @@ public class AuthController {
 
 	@Value("${familicia.steam.frontend-redirect-url:/login}")
 	private String frontendRedirectUrl;
-
-	@GetMapping("/config")
-	public ResponseEntity<Map<String, Boolean>> getAuthConfig() {
-		return ResponseEntity.ok(Map.of(
-				"devLoginEnabled", authService.isDevLoginEnabled(),
-				"adminLoginEnabled", authService.isAdminLoginEnabled()
-		));
-	}
 
 	@GetMapping("/steam/login")
 	public ResponseEntity<Void> redirectToSteamLogin(
@@ -85,11 +76,6 @@ public class AuthController {
 	@PostMapping("/dev-login")
 	public ResponseEntity<AuthTokenResponse> devLogin(@Valid @RequestBody DevLoginRequest request) {
 		return ResponseEntity.ok(authService.devLogin(request));
-	}
-
-	@PostMapping("/admin-login")
-	public ResponseEntity<AuthTokenResponse> adminLogin(@Valid @RequestBody AdminLoginRequest request) {
-		return ResponseEntity.ok(authService.adminLogin(request));
 	}
 
 	@PostMapping("/dev-reset")

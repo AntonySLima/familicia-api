@@ -40,25 +40,6 @@ export const tokenStorage = {
 };
 
 export const authApi = {
-  getConfig: async () => {
-    const { data } = await api.get<{ devLoginEnabled: boolean; adminLoginEnabled?: boolean }>('/auth/config');
-    return data;
-  },
-  devLogin: async (steamId: string, personaName: string) => {
-    const { data } = await api.post<{ token: string }>('/auth/dev-login', {
-      steamId,
-      personaName,
-    });
-    return data;
-  },
-  adminLogin: async (username: string, password: string, steamId?: string) => {
-    const { data } = await api.post<{ token: string }>('/auth/admin-login', {
-      username,
-      password,
-      steamId: steamId?.trim() || null,
-    });
-    return data;
-  },
   getSteamLoginUrl: (inviteToken?: string) => {
     const base = import.meta.env.VITE_API_URL || '/api';
     if (inviteToken) {
