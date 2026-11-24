@@ -15,9 +15,11 @@ export const LoginPage: React.FC = () => {
 
   const [error, setError] = useState<string | null>(null);
   const [devLoginEnabled, setDevLoginEnabled] = useState(false);
-  const [devSteamId, setDevSteamId] = useState('');
-  const [devPersonaName, setDevPersonaName] = useState('');
-  const [devLoggingIn, setDevLoggingIn] = useState(false);
+  const [showAdminForm, setShowAdminForm] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('admin');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminSteamId, setAdminSteamId] = useState('');
+  const [adminLoggingIn, setAdminLoggingIn] = useState(false);
 
   useEffect(() => {
     authApi
@@ -78,12 +80,17 @@ export const LoginPage: React.FC = () => {
     }
   }, [member, navigate, rawFamiliaParam]);
 
-  const handleDevLogin = async (steamId: string, personaName: string) => {
-    if (devLoggingIn) return;
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminLoggingIn) return;
     setError(null);
-    setDevLoggingIn(true);
+    setAdminLoggingIn(true);
     try {
-      const { token } = await authApi.devLogin(steamId.trim(), personaName.trim());
+      const { token } = await authApi.adminLogin(
+        adminUsername.trim(),
+        adminPassword,
+        adminSteamId
+      );
       const targetPath =
         sessionStorage.getItem(REDIRECT_FAMILIA_KEY) ||
         (rawFamiliaParam ? resolveFamilyRedirectPath(rawFamiliaParam) : null) ||
@@ -92,9 +99,9 @@ export const LoginPage: React.FC = () => {
       await loginWithToken(token);
       navigate(targetPath, { replace: true });
     } catch (err) {
-      setError(extractErrorMessage(err, 'Erro ao realizar login no Modo Dev'));
+      setError(extractErrorMessage(err, 'Usuário ou senha de administrador inválidos'));
     } finally {
-      setDevLoggingIn(false);
+      setAdminLoggingIn(false);
     }
   };
 
@@ -145,73 +152,54 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Painel de Login em Modo Dev (exibido apenas quando FAMILICIA_DEV_LOGIN_ENABLED=true) */}
+        {/* Acesso Admin (protegido por usuario/senha quando FAMILICIA_DEV_LOGIN_ENABLED=true) */}
         {devLoginEnabled && (
-          <div className="rounded-2xl border border-amber-500/40 bg-[#1b2838] p-5 shadow-2xl">
-            <div className="mb-3 flex items-center gap-2 text-amber-300">
-              <Terminal className="h-4 w-4" />
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
-                Modo Dev (Login sem Steam)
-              </h2>
-            </div>
-
-            <p className="mb-3 text-[11px] text-slate-300">
-              Acesso rápido para testes quando o login oficial da Steam estiver bloqueado:
-            </p>
-
-            <div className="mb-4 grid grid-cols-3 gap-2">
-              {[
-                { label: 'Admin', steamId: '76561198000000001', name: 'AdminSteam' },
-                { label: 'Lucas', steamId: '76561198000000002', name: 'Lucas' },
-                { label: 'Mariana', steamId: '76561198000000003', name: 'Mariana' },
-              ].map((preset) => (
-                <button
-                  key={preset.steamId}
-                  type="button"
-                  disabled={devLoggingIn}
-                  onClick={() => handleDevLogin(preset.steamId, preset.name)}
-                  className="rounded-lg border border-slate-700 bg-[#171a21] px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:border-[#66c0f4] hover:text-[#66c0f4] disabled:opacity-50"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (devSteamId.trim() && devPersonaName.trim()) {
-                  void handleDevLogin(devSteamId, devPersonaName);
-                }
-              }}
-              className="space-y-2 border-t border-slate-800 pt-3"
+          <div className="rounded-2xl border border-slate-800 bg-[#1b2838] p-4 shadow-xl">
+            <button
+              type="button"
+              onClick={() => setShowAdminForm((v) => !v)}
+              className="flex w-full items-center justify-center gap-2 text-xs font-bold text-slate-300 transition hover:text-[#66c0f4]"
             >
-              <input
-                type="text"
-                required
-                value={devSteamId}
-                onChange={(e) => setDevSteamId(e.target.value)}
-                placeholder="Seu SteamID64 (ex: 76561198...)"
-                className="w-full rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
-              />
-              <div className="flex gap-2">
+              <Terminal className="h-4 w-4 text-amber-400" />
+              <span>{showAdminForm ? 'Ocultar Acesso Admin (sem Steam)' : 'Acesso Admin (sem Steam)'}</span>
+            </button>
+
+            {showAdminForm && (
+              <form onSubmit={handleAdminLogin} className="mt-3 space-y-2.5 border-t border-slate-800 pt-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    placeholder="Usuário"
+                    className="rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Senha"
+                    className="rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+                  />
+                </div>
                 <input
                   type="text"
-                  required
-                  value={devPersonaName}
-                  onChange={(e) => setDevPersonaName(e.target.value)}
-                  placeholder="Nome de exibição"
-                  className="flex-1 rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+                  value={adminSteamId}
+                  onChange={(e) => setAdminSteamId(e.target.value)}
+                  placeholder="SteamID64 (opcional — em branco entra no Admin da família)"
+                  className="w-full rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
                 />
                 <button
                   type="submit"
-                  disabled={devLoggingIn || !devSteamId.trim() || !devPersonaName.trim()}
-                  className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-[#171a21] transition hover:bg-amber-300 disabled:opacity-50"
+                  disabled={adminLoggingIn || !adminUsername.trim() || !adminPassword}
+                  className="w-full rounded-lg bg-amber-400 py-2 text-xs font-extrabold text-[#171a21] transition hover:bg-amber-300 disabled:opacity-50"
                 >
-                  {devLoggingIn ? 'Entrando...' : 'Entrar'}
+                  {adminLoggingIn ? 'Entrando...' : 'Entrar como Admin'}
                 </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         )}
       </div>

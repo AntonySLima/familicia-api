@@ -51,6 +51,14 @@ export const authApi = {
     });
     return data;
   },
+  adminLogin: async (username: string, password: string, steamId?: string) => {
+    const { data } = await api.post<{ token: string }>('/auth/admin-login', {
+      username,
+      password,
+      steamId: steamId?.trim() || null,
+    });
+    return data;
+  },
   getSteamLoginUrl: (inviteToken?: string) => {
     const base = import.meta.env.VITE_API_URL || '/api';
     if (inviteToken) {

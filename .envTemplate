@@ -49,6 +49,9 @@ FAMILICIA_FRONTEND_REDIRECT_URL=/login
 # ===================================================================
 FAMILICIA_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
 FAMILICIA_DEV_LOGIN_ENABLED=false
+FAMILICIA_DEV_LOGIN_OPEN=false
+FAMILICIA_DEV_ADMIN_USERNAME=admin
+FAMILICIA_DEV_ADMIN_PASSWORD=familicia
 FAMILICIA_MAX_ACTIVE_MEMBERS=6
 
 # ===================================================================

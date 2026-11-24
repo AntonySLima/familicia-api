@@ -6,6 +6,7 @@ import br.com.familicia.domain.PixKeyType;
 import br.com.familicia.domain.RefundStatus;
 import br.com.familicia.domain.SplitStatus;
 import br.com.familicia.repository.GameSplitRepository;
+import br.com.familicia.dto.AuthDtos.AdminLoginRequest;
 import br.com.familicia.dto.AuthDtos.AuthTokenResponse;
 import br.com.familicia.dto.AuthDtos.DevLoginRequest;
 import br.com.familicia.dto.MemberDtos.CreateMemberRequest;
@@ -313,6 +314,25 @@ class AsaasIntegrationTest {
 		verify(asaasService, times(1)).deleteStaticQrCode(payer2.asaasQrCodeId());
 		verify(asaasService, times(1)).refundPayment(eq("pay_refund_1"), eq(new BigDecimal("30.66")), anyString());
 		verify(asaasService, never()).createPixTransfer(any(), any(), anyString(), anyString());
+	}
+
+	@Test
+	void shouldAllowAdminLoginWithConfiguredCredentialsAndRejectInvalidPassword() throws Exception {
+		mockMvc.perform(post("/api/auth/admin-login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new AdminLoginRequest("admin", "senha-errada", null, null)
+						)))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(post("/api/auth/admin-login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(
+								new AdminLoginRequest("admin", "familicia", null, null)
+						)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.token").isNotEmpty())
+				.andExpect(jsonPath("$.member.role").value("ADMIN"));
 	}
 
 	private AuthTokenResponse performDevLogin(String steamId, String personaName) throws Exception {

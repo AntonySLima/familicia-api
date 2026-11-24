@@ -1,5 +1,6 @@
 package br.com.familicia.controller;
 
+import br.com.familicia.dto.AuthDtos.AdminLoginRequest;
 import br.com.familicia.dto.AuthDtos.AuthTokenResponse;
 import br.com.familicia.dto.AuthDtos.DevLoginRequest;
 import br.com.familicia.dto.AuthDtos.SteamLoginResult;
@@ -81,6 +82,11 @@ public class AuthController {
 	@PostMapping("/dev-login")
 	public ResponseEntity<AuthTokenResponse> devLogin(@Valid @RequestBody DevLoginRequest request) {
 		return ResponseEntity.ok(authService.devLogin(request));
+	}
+
+	@PostMapping("/admin-login")
+	public ResponseEntity<AuthTokenResponse> adminLogin(@Valid @RequestBody AdminLoginRequest request) {
+		return ResponseEntity.ok(authService.adminLogin(request));
 	}
 
 	@PostMapping("/dev-reset")

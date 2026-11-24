@@ -16,6 +16,20 @@ public class AuthDtos {
 	) {
 	}
 
+	public record AdminLoginRequest(
+			@NotBlank(message = "O usuario e obrigatorio")
+			String username,
+
+			@NotBlank(message = "A senha e obrigatoria")
+			String password,
+
+			@Size(max = 32)
+			String steamId,
+
+			String personaName
+	) {
+	}
+
 	public record AuthTokenResponse(
 			String token,
 			MemberDtos.MemberResponse member
