@@ -41,7 +41,7 @@ export const tokenStorage = {
 
 export const authApi = {
   getConfig: async () => {
-    const { data } = await api.get<{ devLoginEnabled: boolean }>('/auth/config');
+    const { data } = await api.get<{ devLoginEnabled: boolean; adminLoginEnabled?: boolean }>('/auth/config');
     return data;
   },
   devLogin: async (steamId: string, personaName: string) => {

@@ -40,6 +40,9 @@ public class AuthService {
 	@Value("${familicia.auth.dev-login-open:false}")
 	private boolean devLoginOpen;
 
+	@Value("${familicia.auth.admin-login-enabled:true}")
+	private boolean adminLoginEnabled;
+
 	@Value("${familicia.auth.dev-admin-username:admin}")
 	private String devAdminUsername;
 
@@ -51,6 +54,10 @@ public class AuthService {
 
 	public boolean isDevLoginEnabled() {
 		return devLoginEnabled;
+	}
+
+	public boolean isAdminLoginEnabled() {
+		return adminLoginEnabled && devAdminPassword != null && !devAdminPassword.isBlank();
 	}
 
 	public SteamLoginResult loginWithSteam(Map<String, String> openIdParams, String inviteToken) {
@@ -81,7 +88,9 @@ public class AuthService {
 	}
 
 	public AuthTokenResponse adminLogin(AdminLoginRequest request) {
-		requireDevMode("O login de administrador em Modo Dev esta desabilitado");
+		if (!isAdminLoginEnabled()) {
+			throw new ForbiddenOperationException("O login de administrador sem Steam esta desabilitado");
+		}
 
 		boolean usernameOk = constantTimeEquals(devAdminUsername, request.username());
 		boolean passwordOk = constantTimeEquals(devAdminPassword, request.password());

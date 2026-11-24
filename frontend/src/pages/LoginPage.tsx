@@ -14,7 +14,7 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [error, setError] = useState<string | null>(null);
-  const [devLoginEnabled, setDevLoginEnabled] = useState(false);
+  const [adminLoginEnabled, setAdminLoginEnabled] = useState(true);
   const [showAdminForm, setShowAdminForm] = useState(false);
   const [adminUsername, setAdminUsername] = useState('admin');
   const [adminPassword, setAdminPassword] = useState('');
@@ -24,8 +24,14 @@ export const LoginPage: React.FC = () => {
   useEffect(() => {
     authApi
       .getConfig()
-      .then((cfg) => setDevLoginEnabled(Boolean(cfg.devLoginEnabled)))
-      .catch(() => setDevLoginEnabled(false));
+      .then((cfg) => {
+        if (typeof cfg.adminLoginEnabled === 'boolean') {
+          setAdminLoginEnabled(cfg.adminLoginEnabled);
+        }
+      })
+      .catch(() => {
+        // mantem visivel em fallback caso /auth/config nao responda
+      });
   }, []);
 
   const rawFamiliaParam = searchParams.get('familia');
@@ -152,8 +158,8 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Acesso Admin (protegido por usuario/senha quando FAMILICIA_DEV_LOGIN_ENABLED=true) */}
-        {devLoginEnabled && (
+        {/* Acesso Admin (protegido por usuario/senha) */}
+        {adminLoginEnabled && (
           <div className="rounded-2xl border border-slate-800 bg-[#1b2838] p-4 shadow-xl">
             <button
               type="button"

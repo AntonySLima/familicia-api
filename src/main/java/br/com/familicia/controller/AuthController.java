@@ -36,7 +36,10 @@ public class AuthController {
 
 	@GetMapping("/config")
 	public ResponseEntity<Map<String, Boolean>> getAuthConfig() {
-		return ResponseEntity.ok(Map.of("devLoginEnabled", authService.isDevLoginEnabled()));
+		return ResponseEntity.ok(Map.of(
+				"devLoginEnabled", authService.isDevLoginEnabled(),
+				"adminLoginEnabled", authService.isAdminLoginEnabled()
+		));
 	}
 
 	@GetMapping("/steam/login")
