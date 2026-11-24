@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Gamepad2, Shield, Users } from 'lucide-react';
+import { Gamepad2, Shield, Users, Terminal } from 'lucide-react';
 import { authApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggleButton } from '../context/ThemeContext';
+import { extractErrorMessage } from '../utils/format';
 
 const REDIRECT_FAMILIA_KEY = 'familicia_redirect_familia';
 
@@ -13,6 +14,17 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [error, setError] = useState<string | null>(null);
+  const [devLoginEnabled, setDevLoginEnabled] = useState(false);
+  const [devSteamId, setDevSteamId] = useState('');
+  const [devPersonaName, setDevPersonaName] = useState('');
+  const [devLoggingIn, setDevLoggingIn] = useState(false);
+
+  useEffect(() => {
+    authApi
+      .getConfig()
+      .then((cfg) => setDevLoginEnabled(Boolean(cfg.devLoginEnabled)))
+      .catch(() => setDevLoginEnabled(false));
+  }, []);
 
   const rawFamiliaParam = searchParams.get('familia');
   const savedFamiliaTarget = sessionStorage.getItem(REDIRECT_FAMILIA_KEY);
@@ -66,6 +78,26 @@ export const LoginPage: React.FC = () => {
     }
   }, [member, navigate, rawFamiliaParam]);
 
+  const handleDevLogin = async (steamId: string, personaName: string) => {
+    if (devLoggingIn) return;
+    setError(null);
+    setDevLoggingIn(true);
+    try {
+      const { token } = await authApi.devLogin(steamId.trim(), personaName.trim());
+      const targetPath =
+        sessionStorage.getItem(REDIRECT_FAMILIA_KEY) ||
+        (rawFamiliaParam ? resolveFamilyRedirectPath(rawFamiliaParam) : null) ||
+        '/';
+      sessionStorage.removeItem(REDIRECT_FAMILIA_KEY);
+      await loginWithToken(token);
+      navigate(targetPath, { replace: true });
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Erro ao realizar login no Modo Dev'));
+    } finally {
+      setDevLoggingIn(false);
+    }
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#171a21] px-4 py-10">
       <div className="absolute top-4 right-4">
@@ -112,6 +144,76 @@ export const LoginPage: React.FC = () => {
             <span>Autenticação oficial via Steam OpenID</span>
           </div>
         </div>
+
+        {/* Painel de Login em Modo Dev (exibido apenas quando FAMILICIA_DEV_LOGIN_ENABLED=true) */}
+        {devLoginEnabled && (
+          <div className="rounded-2xl border border-amber-500/40 bg-[#1b2838] p-5 shadow-2xl">
+            <div className="mb-3 flex items-center gap-2 text-amber-300">
+              <Terminal className="h-4 w-4" />
+              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                Modo Dev (Login sem Steam)
+              </h2>
+            </div>
+
+            <p className="mb-3 text-[11px] text-slate-300">
+              Acesso rápido para testes quando o login oficial da Steam estiver bloqueado:
+            </p>
+
+            <div className="mb-4 grid grid-cols-3 gap-2">
+              {[
+                { label: 'Admin', steamId: '76561198000000001', name: 'AdminSteam' },
+                { label: 'Lucas', steamId: '76561198000000002', name: 'Lucas' },
+                { label: 'Mariana', steamId: '76561198000000003', name: 'Mariana' },
+              ].map((preset) => (
+                <button
+                  key={preset.steamId}
+                  type="button"
+                  disabled={devLoggingIn}
+                  onClick={() => handleDevLogin(preset.steamId, preset.name)}
+                  className="rounded-lg border border-slate-700 bg-[#171a21] px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:border-[#66c0f4] hover:text-[#66c0f4] disabled:opacity-50"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (devSteamId.trim() && devPersonaName.trim()) {
+                  void handleDevLogin(devSteamId, devPersonaName);
+                }
+              }}
+              className="space-y-2 border-t border-slate-800 pt-3"
+            >
+              <input
+                type="text"
+                required
+                value={devSteamId}
+                onChange={(e) => setDevSteamId(e.target.value)}
+                placeholder="Seu SteamID64 (ex: 76561198...)"
+                className="w-full rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  value={devPersonaName}
+                  onChange={(e) => setDevPersonaName(e.target.value)}
+                  placeholder="Nome de exibição"
+                  className="flex-1 rounded-lg border border-slate-700 bg-[#171a21] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#66c0f4] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={devLoggingIn || !devSteamId.trim() || !devPersonaName.trim()}
+                  className="rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-[#171a21] transition hover:bg-amber-300 disabled:opacity-50"
+                >
+                  {devLoggingIn ? 'Entrando...' : 'Entrar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

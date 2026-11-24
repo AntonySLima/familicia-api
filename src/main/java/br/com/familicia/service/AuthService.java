@@ -31,6 +31,10 @@ public class AuthService {
 	@Value("${familicia.auth.dev-login-enabled:false}")
 	private boolean devLoginEnabled;
 
+	public boolean isDevLoginEnabled() {
+		return devLoginEnabled;
+	}
+
 	public SteamLoginResult loginWithSteam(Map<String, String> openIdParams, String inviteToken) {
 		String steamId = steamOpenIdService.verifyAndExtractSteamId(openIdParams);
 

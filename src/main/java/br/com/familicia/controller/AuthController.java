@@ -33,6 +33,11 @@ public class AuthController {
 	@Value("${familicia.steam.frontend-redirect-url:/login}")
 	private String frontendRedirectUrl;
 
+	@GetMapping("/config")
+	public ResponseEntity<Map<String, Boolean>> getAuthConfig() {
+		return ResponseEntity.ok(Map.of("devLoginEnabled", authService.isDevLoginEnabled()));
+	}
+
 	@GetMapping("/steam/login")
 	public ResponseEntity<Void> redirectToSteamLogin(
 			@RequestParam(name = "inviteToken", required = false) String inviteToken

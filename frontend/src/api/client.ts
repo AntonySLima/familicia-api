@@ -40,6 +40,17 @@ export const tokenStorage = {
 };
 
 export const authApi = {
+  getConfig: async () => {
+    const { data } = await api.get<{ devLoginEnabled: boolean }>('/auth/config');
+    return data;
+  },
+  devLogin: async (steamId: string, personaName: string) => {
+    const { data } = await api.post<{ token: string }>('/auth/dev-login', {
+      steamId,
+      personaName,
+    });
+    return data;
+  },
   getSteamLoginUrl: (inviteToken?: string) => {
     const base = import.meta.env.VITE_API_URL || '/api';
     if (inviteToken) {
