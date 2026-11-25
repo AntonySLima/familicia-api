@@ -1,16 +1,21 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: familicia-mysql
+  postgres:
+    image: postgres:16-alpine
+    container_name: familicia-postgres
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-familicia}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-root}
+      POSTGRES_DB: ${POSTGRES_DB:-familicia}
+      POSTGRES_USER: ${POSTGRES_USER:-familicia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-familicia}
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-familicia} -d ${POSTGRES_DB:-familicia}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     volumes:
-      - familicia_mysqldata:/var/lib/mysql
+      - familicia_pgdata:/var/lib/postgresql/data
 
 volumes:
-  familicia_mysqldata:
+  familicia_pgdata:

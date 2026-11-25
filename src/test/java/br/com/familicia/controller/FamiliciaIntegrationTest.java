@@ -20,6 +20,8 @@ import br.com.familicia.dto.SplitDtos.SplitResponse;
 import br.com.familicia.dto.SplitDtos.UpdateOpenSplitRequest;
 import br.com.familicia.dto.SplitDtos.UpdateParticipantStatusRequest;
 import br.com.familicia.dto.SplitDtos.VoteSplitRequest;
+import br.com.familicia.service.SteamApiService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,14 +29,20 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -54,6 +62,24 @@ class FamiliciaIntegrationTest {
 
 	@Autowired
 	private ObjectMapper objectMapper;
+
+	@MockitoSpyBean
+	private SteamApiService steamApiService;
+
+	@BeforeEach
+	void stubExternalSteamCalls() {
+		doReturn(Optional.empty()).when(steamApiService).fetchPlayerSummary(anyString());
+		doAnswer(inv -> {
+			String existing = inv.getArgument(1);
+			if (existing != null && !existing.isBlank()) {
+				return existing;
+			}
+			Long appId = inv.getArgument(0);
+			return appId != null
+					? "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/" + appId + "/header.jpg"
+					: null;
+		}).when(steamApiService).resolveGameCoverUrl(any(), any());
+	}
 
 	@Test
 	void shouldExecuteFullCollaborativeSplitLifecycleWithWhitelistAndPixGeneration() throws Exception {

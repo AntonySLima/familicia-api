@@ -10,6 +10,7 @@ import type {
   PublicInviteInfoResponse,
   InviteResponse,
   PaymentConfigResponse,
+  PublicSplitResponse,
   SplitCommentResponse,
   SplitResponse,
   SplitStatus,
@@ -238,7 +239,7 @@ export const splitApi = {
     await api.delete(`/splits/${splitId}/comments/${commentId}`);
   },
   getPublicSplit: async (shareToken: string) => {
-    const { data } = await api.get<SplitResponse>(`/public/splits/${shareToken}`);
+    const { data } = await api.get<PublicSplitResponse>(`/public/splits/${shareToken}`);
     return data;
   },
 };

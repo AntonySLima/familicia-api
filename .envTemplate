@@ -4,34 +4,27 @@
 PORT=8080
 
 # ===================================================================
-# Banco de Dados Local (MySQL & Docker Compose)
+# Banco de Dados PostgreSQL (Local / Docker Compose / Render)
 # ===================================================================
-MYSQL_PORT=3306
-MYSQL_DATABASE=familicia
-MYSQL_USER=seu_usuario_mysql
-MYSQL_PASSWORD=sua_senha_mysql
-SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/familicia?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=UTF-8
-
-# ===================================================================
-# Banco de Dados PostgreSQL / Render (quando SPRING_PROFILES_ACTIVE=postgres)
-# ===================================================================
+POSTGRES_HOST=localhost
+POSTGRES_PORT=5432
+POSTGRES_DB=familicia
+POSTGRES_USER=familicia
+POSTGRES_PASSWORD=familicia
+# SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/familicia
 # SPRING_PROFILES_ACTIVE=postgres
-# POSTGRES_HOST=localhost
-# POSTGRES_PORT=5432
-# POSTGRES_DB=familicia
-# POSTGRES_USER=familicia
-# POSTGRES_PASSWORD=sua_senha_postgres
 
 # ===================================================================
-# JPA / Hibernate
+# JPA / Hibernate & Flyway
 # ===================================================================
-SPRING_JPA_DDL_AUTO=update
+SPRING_JPA_DDL_AUTO=validate
 SPRING_JPA_SHOW_SQL=false
 
 # ===================================================================
 # Segurança e JWT (Chave em Base64 ou string com no mínimo 32 caracteres / 256 bits)
 # ===================================================================
 FAMILICIA_JWT_SECRET=coloque_sua_chave_secreta_jwt_em_base64_aqui
+FAMILICIA_CRYPTO_SECRET=coloque_sua_chave_secreta_crypto_minimo_32_caracteres
 FAMILICIA_JWT_EXPIRATION_HOURS=168
 
 # ===================================================================

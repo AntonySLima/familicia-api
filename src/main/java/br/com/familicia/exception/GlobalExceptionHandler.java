@@ -1,8 +1,13 @@
 package br.com.familicia.exception;
 
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -12,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
 
 	@ExceptionHandler(ResourceNotFoundException.class)
@@ -58,6 +64,49 @@ public class GlobalExceptionHandler {
 	public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
 		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		pd.setTitle("Requisicao invalida");
+		pd.setProperty("timestamp", Instant.now());
+		return pd;
+	}
+
+	@ExceptionHandler(ConstraintViolationException.class)
+	public ProblemDetail handleConstraintViolation(ConstraintViolationException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Parametros da requisicao invalidos");
+		pd.setTitle("Erro de validacao");
+		Map<String, String> violations = new LinkedHashMap<>();
+		ex.getConstraintViolations().forEach(v ->
+				violations.put(v.getPropertyPath().toString(), v.getMessage())
+		);
+		pd.setProperty("errors", violations);
+		pd.setProperty("timestamp", Instant.now());
+		return pd;
+	}
+
+	@ExceptionHandler(AccessDeniedException.class)
+	public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+				HttpStatus.FORBIDDEN,
+				"Voce nao tem permissao para executar esta operacao"
+		);
+		pd.setTitle("Acesso negado");
+		pd.setProperty("timestamp", Instant.now());
+		return pd;
+	}
+
+	@ExceptionHandler(ErrorResponseException.class)
+	public ResponseEntity<ProblemDetail> handleErrorResponseException(ErrorResponseException ex) {
+		ProblemDetail pd = ex.getBody();
+		pd.setProperty("timestamp", Instant.now());
+		return ResponseEntity.status(ex.getStatusCode()).body(pd);
+	}
+
+	@ExceptionHandler(Exception.class)
+	public ProblemDetail handleUnexpectedException(Exception ex) {
+		log.error("Erro interno inesperado", ex);
+		ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+				HttpStatus.INTERNAL_SERVER_ERROR,
+				"Erro interno inesperado ao processar a requisicao"
+		);
+		pd.setTitle("Erro interno");
 		pd.setProperty("timestamp", Instant.now());
 		return pd;
 	}

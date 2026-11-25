@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.experimental.UtilityClass;
 
@@ -35,6 +36,7 @@ public class SplitDtos {
 			String gameTitle,
 
 			@Size(max = 500)
+			@Pattern(regexp = "^$|^https://[^\\s]+$", message = "A URL da capa deve comecar com https://")
 			String gameCoverUrl,
 
 			@NotNull(message = "O valor do jogo e obrigatorio")
@@ -80,6 +82,7 @@ public class SplitDtos {
 			String gameTitle,
 
 			@Size(max = 500)
+			@Pattern(regexp = "^$|^https://[^\\s]+$", message = "A URL da capa deve comecar com https://")
 			String gameCoverUrl,
 
 			@DecimalMin(value = "0.01", message = "O valor deve ser maior que zero")
@@ -229,6 +232,47 @@ public class SplitDtos {
 			MemberDtos.MemberSummaryResponse buyer,
 			List<ParticipantResponse> participants,
 			SplitVoteSummary voteSummary
+	) {
+	}
+
+	public record PublicMemberSummaryResponse(
+			UUID id,
+			String personaName,
+			String avatarUrl
+	) {
+	}
+
+	public record PublicParticipantResponse(
+			UUID id,
+			PublicMemberSummaryResponse member,
+			BigDecimal amountOwed,
+			BigDecimal pixFeeShare,
+			String pixPayload,
+			String txId,
+			ParticipantStatus status,
+			Instant paidAt
+	) {
+	}
+
+	public record PublicSplitResponse(
+			UUID id,
+			UUID shareToken,
+			Long steamAppId,
+			String gameTitle,
+			String gameCoverUrl,
+			String description,
+			BigDecimal totalAmount,
+			BigDecimal totalPaid,
+			BigDecimal totalPending,
+			SplitStatus status,
+			boolean asaasManaged,
+			BigDecimal pixFeeTotal,
+			Instant paymentDeadlineAt,
+			Instant expiredAt,
+			LocalDate purchaseDate,
+			Instant createdAt,
+			PublicMemberSummaryResponse buyer,
+			List<PublicParticipantResponse> participants
 	) {
 	}
 }

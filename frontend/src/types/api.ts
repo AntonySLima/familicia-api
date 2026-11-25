@@ -111,6 +111,44 @@ export interface SplitResponse {
   voteSummary: SplitVoteSummary;
 }
 
+export interface PublicMemberSummaryResponse {
+  id: string;
+  personaName: string;
+  avatarUrl: string | null;
+}
+
+export interface PublicParticipantResponse {
+  id: string;
+  member: PublicMemberSummaryResponse;
+  amountOwed: number;
+  pixFeeShare: number | null;
+  pixPayload: string | null;
+  txId: string | null;
+  status: ParticipantStatus;
+  paidAt: string | null;
+}
+
+export interface PublicSplitResponse {
+  id: string;
+  shareToken: string;
+  steamAppId: number | null;
+  gameTitle: string;
+  gameCoverUrl: string | null;
+  description: string | null;
+  totalAmount: number;
+  totalPaid: number;
+  totalPending: number;
+  status: SplitStatus;
+  asaasManaged: boolean;
+  pixFeeTotal: number | null;
+  paymentDeadlineAt: string | null;
+  expiredAt: string | null;
+  purchaseDate: string | null;
+  createdAt: string;
+  buyer: PublicMemberSummaryResponse | null;
+  participants: PublicParticipantResponse[];
+}
+
 export interface AuthTokenResponse {
   token: string;
   member: MemberResponse;

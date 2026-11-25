@@ -65,9 +65,24 @@ public class SteamOpenIdService {
 	 * Valida a resposta OpenID 2.0 junto ao servidor da Steam e extrai o SteamID64.
 	 */
 	public String verifyAndExtractSteamId(Map<String, String> queryParams) {
+		String opEndpoint = queryParams.get("openid.op_endpoint");
+		if (!STEAM_OPENID_LOGIN_URL.equals(opEndpoint)) {
+			throw new BusinessRuleException("Parametro openid.op_endpoint invalido");
+		}
+
+		String returnTo = queryParams.get("openid.return_to");
+		if (!isValidReturnTo(returnTo)) {
+			throw new BusinessRuleException("Parametro openid.return_to invalido");
+		}
+
 		String claimedId = queryParams.get("openid.claimed_id");
 		if (claimedId == null || claimedId.isBlank()) {
 			throw new BusinessRuleException("Parametro openid.claimed_id ausente no retorno da Steam");
+		}
+
+		String identity = queryParams.get("openid.identity");
+		if (!claimedId.equals(identity)) {
+			throw new BusinessRuleException("Parametro openid.identity nao corresponde ao openid.claimed_id");
 		}
 
 		Matcher matcher = CLAIMED_ID_PATTERN.matcher(claimedId.trim());
@@ -96,5 +111,24 @@ public class SteamOpenIdService {
 		}
 
 		return steamId64;
+	}
+
+	private boolean isValidReturnTo(String returnTo) {
+		if (returnTo == null || returnTo.isBlank()) {
+			return false;
+		}
+		try {
+			URI expected = URI.create(callbackUrl);
+			URI actual = URI.create(returnTo.trim());
+			return expected.getScheme() != null
+					&& expected.getScheme().equalsIgnoreCase(actual.getScheme())
+					&& expected.getHost() != null
+					&& expected.getHost().equalsIgnoreCase(actual.getHost())
+					&& expected.getPort() == actual.getPort()
+					&& expected.getPath() != null
+					&& expected.getPath().equals(actual.getPath());
+		} catch (Exception ex) {
+			return false;
+		}
 	}
 }

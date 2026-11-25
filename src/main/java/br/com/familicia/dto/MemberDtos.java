@@ -4,6 +4,7 @@ import br.com.familicia.domain.MemberRole;
 import br.com.familicia.domain.PixKeyType;
 import br.com.familicia.util.PixKeyValidator;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.experimental.UtilityClass;
 
@@ -56,6 +57,7 @@ public class MemberDtos {
 			String personaName,
 
 			@Size(max = 500)
+			@Pattern(regexp = "^$|^https://[^\\s]+$", message = "A URL do avatar deve comecar com https://")
 			String avatarUrl
 	) {
 	}

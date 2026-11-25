@@ -1,6 +1,6 @@
 package br.com.familicia.controller;
 
-import br.com.familicia.dto.SplitDtos.SplitResponse;
+import br.com.familicia.dto.SplitDtos.PublicSplitResponse;
 import br.com.familicia.service.SplitService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +19,7 @@ public class PublicSplitController {
 	private final SplitService splitService;
 
 	@GetMapping("/{shareToken}")
-	public ResponseEntity<SplitResponse> getPublicSplit(@PathVariable UUID shareToken) {
+	public ResponseEntity<PublicSplitResponse> getPublicSplit(@PathVariable UUID shareToken) {
 		return ResponseEntity.ok(splitService.getPublicSplitByShareToken(shareToken));
 	}
 }

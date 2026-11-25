@@ -3,16 +3,16 @@ import { useParams } from 'react-router-dom';
 import { Gamepad2, QrCode, ShoppingCart, CheckCircle2 } from 'lucide-react';
 import { splitApi } from '../api/client';
 import { ThemeToggleButton } from '../context/ThemeContext';
-import type { ParticipantResponse, SplitResponse } from '../types/api';
+import type { PublicParticipantResponse, PublicSplitResponse } from '../types/api';
 import { extractErrorMessage, formatCurrency } from '../utils/format';
 import { PixPaymentModal } from '../components/PixPaymentModal';
 
 export const PublicSplitPage: React.FC = () => {
   const { shareToken } = useParams<{ shareToken: string }>();
-  const [split, setSplit] = useState<SplitResponse | null>(null);
+  const [split, setSplit] = useState<PublicSplitResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedParticipant, setSelectedParticipant] = useState<ParticipantResponse | null>(null);
+  const [selectedParticipant, setSelectedParticipant] = useState<PublicParticipantResponse | null>(null);
 
   useEffect(() => {
     if (!shareToken) return;

@@ -111,4 +111,13 @@ class SteamApiServiceTest {
 				.isInstanceOf(BusinessRuleException.class)
 				.hasMessageContaining("Apenas imagens oficiais do CDN da Steam sao permitidas");
 	}
+
+	@Test
+	void shouldRejectInvalidVanitySlugsInCommunityUrls() {
+		assertThatThrownBy(() -> steamApiService.normalizeToCommunityProfileUrl("https://steamcommunity.com/id/.."))
+				.isInstanceOf(BusinessRuleException.class);
+
+		assertThatThrownBy(() -> steamApiService.normalizeToCommunityProfileUrl("https://steamcommunity.com/id/abc%2Fdef"))
+				.isInstanceOf(BusinessRuleException.class);
+	}
 }

@@ -2,12 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, Copy, Check, QrCode, ShoppingCart, Zap, RefreshCw, CheckCircle2, Clock } from 'lucide-react';
 import { splitApi } from '../api/client';
-import type { ParticipantResponse, SplitResponse } from '../types/api';
+import type {
+  ParticipantResponse,
+  PublicParticipantResponse,
+  PublicSplitResponse,
+  SplitResponse,
+} from '../types/api';
 import { formatCountdown, formatCurrency } from '../utils/format';
 
 interface PixPaymentModalProps {
-  split: SplitResponse | null;
-  participant: ParticipantResponse | null;
+  split: SplitResponse | PublicSplitResponse | null;
+  participant: ParticipantResponse | PublicParticipantResponse | null;
   onClose: () => void;
   onSplitUpdated?: (updatedSplit: SplitResponse) => void;
   allowSync?: boolean;
@@ -27,7 +32,9 @@ export const PixPaymentModal: React.FC<PixPaymentModalProps> = ({
 
   const isAsaasPending = Boolean(
     split?.asaasManaged &&
-      participant?.asaasQrCodeId &&
+      participant &&
+      'asaasQrCodeId' in participant &&
+      participant.asaasQrCodeId &&
       participant.status === 'PENDING'
   );
 

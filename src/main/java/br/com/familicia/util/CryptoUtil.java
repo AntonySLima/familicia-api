@@ -15,17 +15,24 @@ import java.util.Base64;
 @Component
 public class CryptoUtil {
 
+	public static final String ENC_V1_PREFIX = "enc:v1:";
+
 	private static final String ALGORITHM = "AES/GCM/NoPadding";
+	private static final String KDF_DOMAIN = "familicia-aes256-gcm-v1:";
+	private static final int MIN_SECRET_LENGTH = 32;
 	private static final int IV_LENGTH_BYTES = 12;
 	private static final int TAG_LENGTH_BITS = 128;
 
 	private final SecretKeySpec secretKey;
 	private final SecureRandom secureRandom = new SecureRandom();
 
-	public CryptoUtil(@Value("${familicia.jwt.secret}") String secret) {
+	public CryptoUtil(@Value("${familicia.crypto.secret}") String secret) {
+		if (secret == null || secret.isBlank() || secret.trim().length() < MIN_SECRET_LENGTH) {
+			throw new IllegalStateException("familicia.crypto.secret deve ter no minimo 32 caracteres (256 bits)");
+		}
 		try {
 			MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
-			byte[] keyBytes = sha256.digest(secret.getBytes(StandardCharsets.UTF_8));
+			byte[] keyBytes = sha256.digest((KDF_DOMAIN + secret.trim()).getBytes(StandardCharsets.UTF_8));
 			this.secretKey = new SecretKeySpec(keyBytes, "AES");
 		} catch (Exception ex) {
 			throw new IllegalStateException("Falha ao inicializar chave de criptografia AES-256", ex);
@@ -47,18 +54,24 @@ public class CryptoUtil {
 			ByteBuffer buffer = ByteBuffer.allocate(iv.length + cipherBytes.length);
 			buffer.put(iv);
 			buffer.put(cipherBytes);
-			return Base64.getEncoder().encodeToString(buffer.array());
+			return ENC_V1_PREFIX + Base64.getEncoder().encodeToString(buffer.array());
 		} catch (Exception ex) {
 			throw new IllegalStateException("Erro ao criptografar dado sensivel", ex);
 		}
 	}
 
-	public String decrypt(String encryptedBase64) {
-		if (encryptedBase64 == null || encryptedBase64.isBlank()) {
+	public String decrypt(String encryptedValue) {
+		if (encryptedValue == null || encryptedValue.isBlank()) {
 			return null;
 		}
+		String payload = encryptedValue.startsWith(ENC_V1_PREFIX)
+				? encryptedValue.substring(ENC_V1_PREFIX.length())
+				: encryptedValue;
 		try {
-			byte[] decoded = Base64.getDecoder().decode(encryptedBase64);
+			byte[] decoded = Base64.getDecoder().decode(payload);
+			if (decoded.length <= IV_LENGTH_BYTES) {
+				throw new IllegalStateException("Payload criptografado invalido");
+			}
 			ByteBuffer buffer = ByteBuffer.wrap(decoded);
 
 			byte[] iv = new byte[IV_LENGTH_BYTES];
@@ -72,7 +85,7 @@ public class CryptoUtil {
 			byte[] plainBytes = cipher.doFinal(cipherBytes);
 			return new String(plainBytes, StandardCharsets.UTF_8);
 		} catch (Exception ex) {
-			throw new IllegalStateException("Erro ao descriptografar chave da Steam API", ex);
+			throw new IllegalStateException("Erro ao descriptografar dado sensivel", ex);
 		}
 	}
 

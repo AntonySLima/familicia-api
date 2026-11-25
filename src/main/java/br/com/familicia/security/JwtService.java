@@ -5,6 +5,7 @@ import br.com.familicia.domain.MemberRole;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.io.DecodingException;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -31,20 +32,23 @@ public class JwtService {
 	}
 
 	private SecretKey buildSecretKey(String secret) {
+		if (secret == null || secret.isBlank()) {
+			throw new IllegalStateException("familicia.jwt.secret nao pode ser vazio");
+		}
+		String trimmed = secret.trim();
+		byte[] keyBytes;
 		try {
-			byte[] decoded = Decoders.BASE64.decode(secret);
-			if (decoded.length >= 32) {
-				return Keys.hmacShaKeyFor(decoded);
-			}
-		} catch (Exception ignored) {
+			byte[] decoded = Decoders.BASE64.decode(trimmed);
+			keyBytes = decoded.length >= 32 ? decoded : trimmed.getBytes(StandardCharsets.UTF_8);
+		} catch (DecodingException | IllegalArgumentException ex) {
+			keyBytes = trimmed.getBytes(StandardCharsets.UTF_8);
 		}
-		byte[] rawBytes = secret.getBytes(StandardCharsets.UTF_8);
-		if (rawBytes.length < 32) {
-			byte[] padded = new byte[32];
-			System.arraycopy(rawBytes, 0, padded, 0, rawBytes.length);
-			return Keys.hmacShaKeyFor(padded);
+		if (keyBytes.length < 32) {
+			throw new IllegalStateException(
+					"familicia.jwt.secret deve possuir ao menos 32 bytes (256 bits) para HMAC-SHA256"
+			);
 		}
-		return Keys.hmacShaKeyFor(rawBytes);
+		return Keys.hmacShaKeyFor(keyBytes);
 	}
 
 	public String generateToken(Member member) {

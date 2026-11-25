@@ -29,6 +29,8 @@ services:
           property: password
       - key: FAMILICIA_JWT_SECRET
         generateValue: true
+      - key: FAMILICIA_CRYPTO_SECRET
+        generateValue: true
       - key: FAMILICIA_JWT_EXPIRATION_HOURS
         value: "168"
       - key: STEAM_API_KEY

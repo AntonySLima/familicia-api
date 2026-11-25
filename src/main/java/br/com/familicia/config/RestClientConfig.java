@@ -2,6 +2,7 @@ package br.com.familicia.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -12,13 +13,24 @@ import java.time.Duration;
 public class RestClientConfig {
 
 	@Bean
+	@Primary
 	public RestClient restClient() {
+		return buildRestClient(HttpClient.Redirect.NORMAL);
+	}
+
+	@Bean("noRedirectRestClient")
+	public RestClient noRedirectRestClient() {
+		return buildRestClient(HttpClient.Redirect.NEVER);
+	}
+
+	private RestClient buildRestClient(HttpClient.Redirect redirectPolicy) {
 		HttpClient httpClient = HttpClient.newBuilder()
-				.followRedirects(HttpClient.Redirect.NORMAL)
+				.followRedirects(redirectPolicy)
 				.connectTimeout(Duration.ofSeconds(10))
 				.build();
 
 		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(Duration.ofSeconds(15));
 		requestFactory.enableCompression(false);
 
 		return RestClient.builder()

@@ -7,9 +7,13 @@ import br.com.familicia.exception.BusinessRuleException;
 import br.com.familicia.repository.MemberRepository;
 import br.com.familicia.util.CryptoUtil;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -60,6 +64,18 @@ public class SteamApiService {
 			Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern STEAM_ID64_PATTERN = Pattern.compile("^\\d{17}$");
+	private static final Pattern STEAM_VANITY_SLUG_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{2,64}$");
+	private static final int MAX_STEAM_IMAGE_BYTES = 5 * 1024 * 1024;
+	private static final Set<String> ALLOWED_IMAGE_SUBTYPES = Set.of("jpeg", "jpg", "png", "webp", "gif");
+	private static final Set<String> ALLOWED_STEAM_IMAGE_HOSTS = Set.of(
+			"shared.akamai.steamstatic.com",
+			"cdn.akamai.steamstatic.com",
+			"steamcdn-a.akamaihd.net",
+			"shared.fastly.steamstatic.com",
+			"cdn.cloudflare.steamstatic.com",
+			"avatars.steamstatic.com",
+			"steamstatic.com"
+	);
 	private static final Pattern FRIEND_BLOCK_STEAMID_PATTERN = Pattern.compile("data-steamid=\"(\\d{17})\"");
 	private static final Pattern FRIEND_BLOCK_HREF_PATTERN = Pattern.compile("class=\"selectable_overlay\"[^>]*href=\"([^\"]+)\"");
 	private static final Pattern FRIEND_BLOCK_IMG_PATTERN = Pattern.compile("<div class=\"player_avatar[^\"]*\">\\s*<img src=\"([^\"]+)\"");
@@ -68,6 +84,10 @@ public class SteamApiService {
 	private final RestClient restClient;
 	private final MemberRepository memberRepository;
 	private final CryptoUtil cryptoUtil;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	@org.springframework.beans.factory.annotation.Qualifier("noRedirectRestClient")
+	private RestClient noRedirectRestClient;
 
 	@Value("${familicia.steam.api-key:}")
 	private String fallbackSteamApiKey;
@@ -126,17 +146,23 @@ public class SteamApiService {
 	 */
 	public Optional<String> resolveSteamApiKey(String requesterSteamId) {
 		if (requesterSteamId != null && !requesterSteamId.isBlank()) {
-			Optional<Member> requester = memberRepository.findBySteamId(requesterSteamId);
-			if (requester.isPresent() && requester.get().hasSteamApiKeyConfigured()) {
-				return Optional.ofNullable(cryptoUtil.decrypt(requester.get().getEncryptedSteamApiKey()));
+			Optional<Member> requesterOpt = memberRepository.findBySteamId(requesterSteamId);
+			if (requesterOpt.isPresent()) {
+				Member requester = requesterOpt.get();
+				if (requester.hasSteamApiKeyConfigured()) {
+					return Optional.ofNullable(cryptoUtil.decrypt(requester.getEncryptedSteamApiKey()));
+				}
+				if (requester.getFamily() != null) {
+					Optional<Member> familyMemberWithKey = memberRepository
+							.findByFamilyIdOrderByCreatedAtAsc(requester.getFamily().getId())
+							.stream()
+							.filter(Member::hasSteamApiKeyConfigured)
+							.findFirst();
+					if (familyMemberWithKey.isPresent()) {
+						return Optional.ofNullable(cryptoUtil.decrypt(familyMemberWithKey.get().getEncryptedSteamApiKey()));
+					}
+				}
 			}
-		}
-
-		Optional<Member> anyMemberWithKey = memberRepository.findAll().stream()
-				.filter(Member::hasSteamApiKeyConfigured)
-				.findFirst();
-		if (anyMemberWithKey.isPresent()) {
-			return Optional.ofNullable(cryptoUtil.decrypt(anyMemberWithKey.get().getEncryptedSteamApiKey()));
 		}
 
 		if (fallbackSteamApiKey != null && !fallbackSteamApiKey.isBlank()) {
@@ -226,9 +252,7 @@ public class SteamApiService {
 				? memberRepository.findByFamilyIdOrderByCreatedAtAsc(requesterOpt.get().getFamily().getId()).stream()
 						.map(Member::getSteamId)
 						.collect(Collectors.toSet())
-				: memberRepository.findAll().stream()
-						.map(Member::getSteamId)
-						.collect(Collectors.toSet());
+				: Set.of();
 
 		// 1. Tenta carregar diretamente da lista de amigos publica da Steam Community (sem API Key)
 		List<SteamFriendResponse> publicFriends = fetchFriendsFromCommunityAjax(baseProfileUrl, familySteamIds);
@@ -328,7 +352,16 @@ public class SteamApiService {
 
 		Matcher vanityMatcher = STEAM_ID_VANITY_URL_PATTERN.matcher(cleaned);
 		if (vanityMatcher.matches()) {
-			return STEAM_COMMUNITY_BASE + "/id/" + vanityMatcher.group(1);
+			String vanitySlug = vanityMatcher.group(1);
+			if (!STEAM_VANITY_SLUG_PATTERN.matcher(vanitySlug).matches()) {
+				throw new BusinessRuleException(
+						"Formato de link Steam invalido. Use um link como https://steamcommunity.com/id/nome ou https://steamcommunity.com/profiles/7656119..."
+				);
+			}
+			return UriComponentsBuilder.fromUriString(STEAM_COMMUNITY_BASE)
+					.pathSegment("id", vanitySlug)
+					.build()
+					.toUriString();
 		}
 
 		// Caso o usuario tenha colado apenas o SteamID64 numerico
@@ -338,12 +371,15 @@ public class SteamApiService {
 
 		// Caso tenha colado apenas o customURL (ex: "gaben" ou "meu_nick")
 		String slug = cleaned.replaceAll("^/+|/+$", "");
-		if (slug.contains("/") || slug.contains(" ")) {
+		if (!STEAM_VANITY_SLUG_PATTERN.matcher(slug).matches()) {
 			throw new BusinessRuleException(
 					"Formato de link Steam invalido. Use um link como https://steamcommunity.com/id/nome ou https://steamcommunity.com/profiles/7656119..."
 			);
 		}
-		return STEAM_COMMUNITY_BASE + "/id/" + slug;
+		return UriComponentsBuilder.fromUriString(STEAM_COMMUNITY_BASE)
+				.pathSegment("id", slug)
+				.build()
+				.toUriString();
 	}
 
 	private Optional<SteamPlayerSummary> fetchPlayerSummaryFromCommunityXml(String xmlUrl) {
@@ -608,10 +644,17 @@ public class SteamApiService {
 		return fallbackUrl;
 	}
 
+	@Getter
+	@AllArgsConstructor
+	public static class SteamImageResult {
+		private final byte[] bytes;
+		private final MediaType contentType;
+	}
+
 	/**
 	 * Faz proxy seguro de imagens de capa do CDN oficial da Steam para permitir renderizacao em HTML5 Canvas sem bloqueio de CORS.
 	 */
-	public byte[] fetchSteamImageBytes(String imageUrl) {
+	public SteamImageResult fetchSteamImageBytes(String imageUrl) {
 		if (imageUrl == null || imageUrl.isBlank()) {
 			throw new BusinessRuleException("URL da imagem nao informada");
 		}
@@ -623,26 +666,41 @@ public class SteamApiService {
 		}
 		String scheme = uri.getScheme();
 		String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
-		boolean allowedHost = host.endsWith(".steamstatic.com")
-				|| host.endsWith(".akamaihd.net")
-				|| host.endsWith(".steampowered.com")
-				|| host.equals("steamstatic.com");
-		if (!"https".equalsIgnoreCase(scheme) || !allowedHost) {
+		boolean allowedHost = ALLOWED_STEAM_IMAGE_HOSTS.contains(host)
+				|| host.endsWith(".steamstatic.com");
+		boolean allowedPort = uri.getPort() == -1 || uri.getPort() == 443;
+		if (!"https".equalsIgnoreCase(scheme) || !allowedHost || !allowedPort || uri.getUserInfo() != null) {
 			throw new BusinessRuleException("Apenas imagens oficiais do CDN da Steam sao permitidas");
 		}
 		try {
-			byte[] bytes = restClient.get()
+			RestClient imageClient = noRedirectRestClient != null ? noRedirectRestClient : restClient;
+			ResponseEntity<byte[]> responseEntity = imageClient.get()
 					.uri(uri)
 					.retrieve()
-					.body(byte[].class);
+					.toEntity(byte[].class);
+			byte[] bytes = responseEntity.getBody();
 			if (bytes == null || bytes.length == 0) {
 				throw new BusinessRuleException("Imagem vazia retornada pela Steam");
 			}
-			return bytes;
+			if (bytes.length > MAX_STEAM_IMAGE_BYTES) {
+				throw new BusinessRuleException("Imagem retornada pela Steam excede o tamanho maximo permitido");
+			}
+			MediaType contentType = responseEntity.getHeaders().getContentType();
+			String subtype = contentType != null && contentType.getSubtype() != null
+					? contentType.getSubtype().toLowerCase()
+					: "";
+			if (contentType != null
+					&& (!"image".equalsIgnoreCase(contentType.getType()) || !ALLOWED_IMAGE_SUBTYPES.contains(subtype))) {
+				throw new BusinessRuleException("O recurso retornado pela Steam nao e uma imagem raster valida");
+			}
+			MediaType safeMediaType = contentType != null
+					? new MediaType(contentType.getType(), contentType.getSubtype())
+					: MediaType.IMAGE_JPEG;
+			return new SteamImageResult(bytes, safeMediaType);
 		} catch (BusinessRuleException ex) {
 			throw ex;
 		} catch (Exception ex) {
-			throw new BusinessRuleException("Nao foi possivel carregar a capa da Steam: " + ex.getMessage());
+			throw new BusinessRuleException("Nao foi possivel carregar a capa da Steam");
 		}
 	}
 

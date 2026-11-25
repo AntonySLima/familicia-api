@@ -19,6 +19,9 @@ import br.com.familicia.dto.SplitDtos.CloseSplitRequest;
 import br.com.familicia.dto.SplitDtos.CreateCommentRequest;
 import br.com.familicia.dto.SplitDtos.CreateSplitRequest;
 import br.com.familicia.dto.SplitDtos.PaymentConfigResponse;
+import br.com.familicia.dto.SplitDtos.PublicMemberSummaryResponse;
+import br.com.familicia.dto.SplitDtos.PublicParticipantResponse;
+import br.com.familicia.dto.SplitDtos.PublicSplitResponse;
 import br.com.familicia.dto.SplitDtos.SplitCommentResponse;
 import br.com.familicia.dto.SplitDtos.SplitResponse;
 import br.com.familicia.dto.SplitDtos.SplitVoteSummary;
@@ -86,14 +89,12 @@ public class SplitService {
 	 */
 	@Transactional(readOnly = true)
 	public List<SplitResponse> listSplits(AuthenticatedMember actor, SplitStatus status, UUID participantMemberId) {
-		UUID actorFamilyId = null;
-		UUID actorId = null;
-		if (actor != null) {
-			actorId = actor.id();
-			Member actorMember = memberService.findEntityById(actor.id());
-			actorFamilyId = memberService.ensureFamilyForMember(actorMember).getId();
+		if (actor == null) {
+			throw new ForbiddenOperationException("Autenticacao obrigatoria para listar rateios");
 		}
-		final UUID targetFamilyId = actorFamilyId;
+		UUID actorId = actor.id();
+		Member actorMember = memberService.findEntityById(actor.id());
+		final UUID targetFamilyId = memberService.ensureFamilyForMember(actorMember).getId();
 		final UUID currentActorId = actorId;
 
 		List<GameSplit> splits = (status != null)
@@ -101,9 +102,8 @@ public class SplitService {
 				: gameSplitRepository.findAllByOrderByCreatedAtDesc();
 
 		List<GameSplit> filteredSplits = splits.stream()
-				.filter(split -> targetFamilyId == null
-						|| (split.getCreatedBy().getFamily() != null
-						&& split.getCreatedBy().getFamily().getId().equals(targetFamilyId)))
+				.filter(split -> split.getCreatedBy().getFamily() != null
+						&& split.getCreatedBy().getFamily().getId().equals(targetFamilyId))
 				.filter(split -> participantMemberId == null || split.getParticipants().stream()
 						.anyMatch(p -> p.getMember().getId().equals(participantMemberId)))
 				.toList();
@@ -138,18 +138,74 @@ public class SplitService {
 
 	@Transactional(readOnly = true)
 	public SplitResponse getSplitById(AuthenticatedMember actor, UUID splitId) {
-		GameSplit split = findSplitWithDetails(splitId);
-		if (actor != null) {
-			ensureSameFamily(actor, split);
+		if (actor == null) {
+			throw new ForbiddenOperationException("Autenticacao obrigatoria para visualizar rateio");
 		}
-		return toResponse(split, actor != null ? actor.id() : null);
+		GameSplit split = findSplitWithDetails(splitId);
+		ensureSameFamily(actor, split);
+		return toResponse(split, actor.id());
 	}
 
 	@Transactional(readOnly = true)
-	public SplitResponse getPublicSplitByShareToken(UUID shareToken) {
+	public PublicSplitResponse getPublicSplitByShareToken(UUID shareToken) {
 		GameSplit split = gameSplitRepository.findWithDetailsByShareToken(shareToken)
 				.orElseThrow(() -> new ResourceNotFoundException("Rateio nao encontrado para o link informado"));
-		return toResponse(split, null);
+
+		BigDecimal totalPaid = split.getParticipants().stream()
+				.filter(p -> p.getStatus() == ParticipantStatus.PAID)
+				.map(SplitParticipant::getAmountOwed)
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+
+		BigDecimal effectiveTotal = split.getTotalAmount()
+				.add(split.getPixFeeTotal() != null ? split.getPixFeeTotal() : BigDecimal.ZERO);
+		BigDecimal totalPending = effectiveTotal.subtract(totalPaid).max(BigDecimal.ZERO);
+		String coverUrl = steamApiService.resolveGameCoverUrl(split.getSteamAppId(), split.getGameCoverUrl());
+
+		PublicMemberSummaryResponse buyer = toPublicMemberSummary(split.getBuyer());
+		List<PublicParticipantResponse> participants = split.getParticipants().stream()
+				.map(p -> new PublicParticipantResponse(
+						p.getId(),
+						toPublicMemberSummary(p.getMember()),
+						p.getAmountOwed(),
+						p.getPixFeeShare(),
+						p.getPixPayload(),
+						p.getTxId(),
+						p.getStatus(),
+						p.getPaidAt()
+				))
+				.toList();
+
+		return new PublicSplitResponse(
+				split.getId(),
+				split.getShareToken(),
+				split.getSteamAppId(),
+				split.getGameTitle(),
+				coverUrl,
+				split.getDescription(),
+				split.getTotalAmount(),
+				totalPaid,
+				totalPending,
+				split.getStatus(),
+				split.isAsaasManaged(),
+				split.getPixFeeTotal(),
+				split.getPaymentDeadlineAt(),
+				split.getExpiredAt(),
+				split.getPurchaseDate(),
+				split.getCreatedAt(),
+				buyer,
+				participants
+		);
+	}
+
+	private PublicMemberSummaryResponse toPublicMemberSummary(Member member) {
+		if (member == null) {
+			return null;
+		}
+		return new PublicMemberSummaryResponse(
+				member.getId(),
+				member.getPersonaName(),
+				member.getAvatarUrl()
+		);
 	}
 
 	/**
@@ -159,6 +215,7 @@ public class SplitService {
 	@Transactional
 	public SplitResponse createSuggestion(AuthenticatedMember actor, CreateSplitRequest request) {
 		Member creator = memberService.findEntityById(actor.id());
+		var creatorFamily = memberService.ensureFamilyForMember(creator);
 		boolean isAdminSimulatorPublish = actor.isAdmin()
 				&& request.participantMemberIds() != null
 				&& !request.participantMemberIds().isEmpty();
@@ -190,6 +247,10 @@ public class SplitService {
 
 		for (UUID memberId : initialMemberIds) {
 			Member participantMember = memberService.findEntityById(memberId);
+			if (participantMember.getFamily() == null
+					|| !participantMember.getFamily().getId().equals(creatorFamily.getId())) {
+				throw new ForbiddenOperationException("Todos os participantes devem pertencer a mesma Familia Steam");
+			}
 			if (!participantMember.isActive()) {
 				throw new BusinessRuleException("O membro " + participantMember.getPersonaName() + " nao esta ativo");
 			}
@@ -212,7 +273,11 @@ public class SplitService {
 	@Transactional
 	public SplitResponse updateOpenSplit(AuthenticatedMember actor, UUID splitId, UpdateOpenSplitRequest request) {
 		GameSplit split = findSplitWithDetails(splitId);
+		ensureSameFamilyAndActive(actor, split);
 		ensureStatusIsOpen(split);
+		if (!split.getCreatedBy().getId().equals(actor.id()) && !actor.isAdmin()) {
+			throw new ForbiddenOperationException("Apenas quem criou a sugestao ou o administrador pode edita-la");
+		}
 
 		if (request.gameTitle() != null && !request.gameTitle().isBlank()) {
 			split.setGameTitle(request.gameTitle().trim());
@@ -241,6 +306,7 @@ public class SplitService {
 	@Transactional
 	public SplitResponse joinSplit(AuthenticatedMember actor, UUID splitId) {
 		GameSplit split = findSplitWithDetails(splitId);
+		Member member = ensureSameFamilyAndActive(actor, split);
 		ensureStatusIsOpen(split);
 
 		boolean alreadyJoined = split.getParticipants().stream()
@@ -249,10 +315,6 @@ public class SplitService {
 			throw new BusinessRuleException("Voce ja esta participando deste rateio");
 		}
 
-		Member member = memberService.findEntityById(actor.id());
-		if (!member.isActive()) {
-			throw new ForbiddenOperationException("Membro inativo nao pode entrar em rateios");
-		}
 		ensureMemberHasNoPendingPixPayments(member.getId());
 
 		SplitParticipant newParticipant = SplitParticipant.builder()
@@ -273,6 +335,7 @@ public class SplitService {
 	@Transactional
 	public SplitResponse leaveSplit(AuthenticatedMember actor, UUID splitId) {
 		GameSplit split = findSplitWithDetails(splitId);
+		ensureSameFamilyAndActive(actor, split);
 		ensureStatusIsOpen(split);
 
 		SplitParticipant participant = split.getParticipants().stream()
@@ -316,6 +379,10 @@ public class SplitService {
 				: actor.id();
 
 		Member buyer = memberService.findEntityById(targetBuyerId);
+		var splitFamily = memberService.ensureFamilyForMember(split.getCreatedBy());
+		if (buyer.getFamily() == null || !buyer.getFamily().getId().equals(splitFamily.getId())) {
+			throw new ForbiddenOperationException("O comprador selecionado deve pertencer a mesma Familia Steam");
+		}
 		if (!buyer.isActive()) {
 			throw new BusinessRuleException("O comprador selecionado nao esta ativo na familia");
 		}
@@ -530,7 +597,10 @@ public class SplitService {
 			return;
 		}
 
-		GameSplit split = findSplitWithDetails(participant.getGameSplit().getId());
+		UUID splitId = participant.getGameSplit().getId();
+		gameSplitRepository.findForUpdateById(splitId)
+				.orElseThrow(() -> new ResourceNotFoundException("Rateio nao encontrado com id: " + splitId));
+		GameSplit split = findSplitWithDetails(splitId);
 		UUID targetParticipantId = participant.getId();
 		SplitParticipant managedParticipant = split.getParticipants().stream()
 				.filter(p -> p.getId().equals(targetParticipantId))
@@ -759,7 +829,9 @@ public class SplitService {
 		} catch (Exception ex) {
 			log.error("Falha ao estornar cota {} do rateio {}: {}", participant.getId(), split.getId(), ex.getMessage());
 			participant.setRefundStatus(RefundStatus.FAILED);
-			String msg = ex.getMessage() != null ? ex.getMessage() : "Erro ao estornar pagamento";
+			String msg = (ex instanceof BusinessRuleException && ex.getMessage() != null)
+					? ex.getMessage()
+					: "Erro ao processar estorno no gateway de pagamento";
 			participant.setRefundErrorMessage(msg.length() > 500 ? msg.substring(0, 500) : msg);
 		}
 		splitParticipantRepository.save(participant);
@@ -832,7 +904,9 @@ public class SplitService {
 		} catch (Exception ex) {
 			log.error("Falha ao executar repasse consolidado do rateio {}: {}", split.getId(), ex.getMessage());
 			split.setPayoutStatus(PayoutStatus.FAILED);
-			String msg = ex.getMessage() != null ? ex.getMessage() : "Erro ao transferir Pix";
+			String msg = (ex instanceof BusinessRuleException && ex.getMessage() != null)
+					? ex.getMessage()
+					: "Erro ao processar repasse Pix no gateway de pagamento";
 			split.setPayoutErrorMessage(msg.length() > 500 ? msg.substring(0, 500) : msg);
 		}
 	}
@@ -968,6 +1042,7 @@ public class SplitService {
 	@Transactional
 	public void deleteSplit(AuthenticatedMember actor, UUID splitId) {
 		GameSplit split = findSplitWithDetails(splitId);
+		ensureSameFamilyAndActive(actor, split);
 		boolean isCreator = split.getCreatedBy().getId().equals(actor.id());
 		boolean isBuyer = split.getBuyer() != null && split.getBuyer().getId().equals(actor.id());
 

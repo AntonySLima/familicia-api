@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -213,11 +214,11 @@ public class MemberService {
 		if (member == null || member.getPixKey() == null || member.getPixKey().isBlank()) {
 			return null;
 		}
-		try {
-			return cryptoUtil.decrypt(member.getPixKey());
-		} catch (Exception ex) {
-			return member.getPixKey();
+		String stored = member.getPixKey();
+		if (!stored.startsWith(CryptoUtil.ENC_V1_PREFIX)) {
+			return stored;
 		}
+		return cryptoUtil.decrypt(stored);
 	}
 
 	/**
@@ -247,7 +248,7 @@ public class MemberService {
 	@Transactional
 	public List<MemberResponse> listAllMembers(AuthenticatedMember actor, UUID requestedFamilyId) {
 		if (actor == null) {
-			return memberMapper.toResponseList(memberRepository.findAllByOrderByCreatedAtAsc());
+			throw new ForbiddenOperationException("Autenticacao obrigatoria para listar membros");
 		}
 
 		Member actorMember = findEntityById(actor.id());
@@ -364,15 +365,25 @@ public class MemberService {
 			if (normalized.length() > 60000) {
 				throw new BusinessRuleException("A imagem excede o tamanho maximo permitido");
 			}
-			boolean isHttpUrl = normalized.startsWith("https://") || normalized.startsWith("http://");
+			boolean isHttpsUrl = normalized.startsWith("https://");
 			boolean isSafeDataUrl = normalized.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$");
-			if (!isHttpUrl && !isSafeDataUrl) {
+			if (!isHttpsUrl && !isSafeDataUrl) {
 				throw new BusinessRuleException(
-						"Informe uma URL de imagem valida (http/https) ou envie um arquivo PNG, JPG, WEBP ou GIF"
+						"Informe uma URL de imagem valida (https://) ou envie um arquivo PNG, JPG, WEBP ou GIF"
 				);
 			}
-			if (isHttpUrl && normalized.length() > 1000) {
-				throw new BusinessRuleException("A URL da imagem deve ter no maximo 1000 caracteres");
+			if (isHttpsUrl) {
+				if (normalized.length() > 1000) {
+					throw new BusinessRuleException("A URL da imagem deve ter no maximo 1000 caracteres");
+				}
+				try {
+					URI uri = URI.create(normalized);
+					if (uri.getHost() == null || uri.getHost().isBlank() || uri.getUserInfo() != null) {
+						throw new BusinessRuleException("URL da imagem invalida");
+					}
+				} catch (IllegalArgumentException ex) {
+					throw new BusinessRuleException("URL da imagem invalida");
+				}
 			}
 		}
 

@@ -3,6 +3,7 @@ package br.com.familicia.service;
 import br.com.familicia.domain.FamilyInvite;
 import br.com.familicia.domain.Member;
 import br.com.familicia.domain.MemberRole;
+import br.com.familicia.domain.SteamFamily;
 import br.com.familicia.dto.InviteDtos.InviteResponse;
 import br.com.familicia.dto.InviteDtos.PublicInviteInfoResponse;
 import br.com.familicia.exception.BusinessRuleException;
@@ -62,20 +63,16 @@ public class InviteService {
 
 	@Transactional(readOnly = true)
 	public List<InviteResponse> listInvites(AuthenticatedMember actor) {
-		UUID familyId = null;
-		if (actor != null) {
-			Optional<Member> actorOpt = memberRepository.findById(actor.id());
-			if (actorOpt.isPresent() && actorOpt.get().getFamily() != null) {
-				familyId = actorOpt.get().getFamily().getId();
-			}
+		if (actor == null || !actor.isAdmin()) {
+			throw new ForbiddenOperationException("Apenas o administrador da Familia pode listar convites");
 		}
-		final UUID targetFamilyId = familyId;
-		return familyInviteRepository.findAllByOrderByCreatedAtDesc()
+		Member actorMember = memberRepository.findById(actor.id())
+				.orElseThrow(() -> new ResourceNotFoundException("Membro nao encontrado"));
+		if (actorMember.getFamily() == null) {
+			throw new ForbiddenOperationException("Administrador sem Familia Steam associada");
+		}
+		return familyInviteRepository.findByCreatedByFamilyIdOrderByCreatedAtDesc(actorMember.getFamily().getId())
 				.stream()
-				.filter(inv -> targetFamilyId == null
-						|| (inv.getCreatedBy() != null
-						&& inv.getCreatedBy().getFamily() != null
-						&& inv.getCreatedBy().getFamily().getId().equals(targetFamilyId)))
 				.map(inviteMapper::toResponse)
 				.toList();
 	}
@@ -85,8 +82,15 @@ public class InviteService {
 		if (actor == null || !actor.isAdmin()) {
 			throw new ForbiddenOperationException("Apenas o administrador pode remover convites");
 		}
+		Member actorMember = memberRepository.findById(actor.id())
+				.orElseThrow(() -> new ResourceNotFoundException("Membro nao encontrado"));
 		FamilyInvite invite = familyInviteRepository.findById(inviteId)
 				.orElseThrow(() -> new ResourceNotFoundException("Convite nao encontrado"));
+		SteamFamily actorFamily = actorMember.getFamily();
+		SteamFamily inviteFamily = invite.getCreatedBy() != null ? invite.getCreatedBy().getFamily() : null;
+		if (actorFamily == null || inviteFamily == null || !actorFamily.getId().equals(inviteFamily.getId())) {
+			throw new ForbiddenOperationException("Voce nao tem permissao para remover convites de outra familia");
+		}
 		familyInviteRepository.delete(invite);
 	}
 
@@ -95,7 +99,10 @@ public class InviteService {
 		FamilyInvite invite = familyInviteRepository.findByToken(token)
 				.orElseThrow(() -> new ResourceNotFoundException("Link de convite invalido ou removido"));
 
-		long activeCount = memberRepository.countByActiveTrue();
+		SteamFamily inviteFamily = invite.getCreatedBy() != null ? invite.getCreatedBy().getFamily() : null;
+		long activeCount = inviteFamily != null
+				? memberRepository.countByFamilyIdAndActiveTrue(inviteFamily.getId())
+				: 0L;
 		return inviteMapper.toPublicInfoResponse(invite, activeCount, maxActiveMembers);
 	}
 
@@ -105,8 +112,13 @@ public class InviteService {
 	 */
 	@Transactional
 	public Member consumeInviteAndRegisterMember(UUID token, String steamId, String fallbackName, String fallbackAvatar) {
-		FamilyInvite invite = familyInviteRepository.findByToken(token)
+		FamilyInvite invite = familyInviteRepository.findForUpdateByToken(token)
 				.orElseThrow(() -> new BusinessRuleException("Link de convite invalido ou expirado"));
+
+		SteamFamily inviteFamily = invite.getCreatedBy() != null ? invite.getCreatedBy().getFamily() : null;
+		if (inviteFamily == null) {
+			throw new BusinessRuleException("Convite sem Familia Steam associada");
+		}
 
 		Optional<SteamApiService.SteamPlayerSummary> summaryOpt = steamApiService.fetchPlayerSummary(steamId);
 		String resolvedName = summaryOpt.map(SteamApiService.SteamPlayerSummary::personaName)
@@ -118,8 +130,11 @@ public class InviteService {
 		Optional<Member> existingOpt = memberRepository.findBySteamId(steamId);
 		if (existingOpt.isPresent()) {
 			Member existing = existingOpt.get();
+			if (existing.getFamily() == null || !existing.getFamily().getId().equals(inviteFamily.getId())) {
+				throw new BusinessRuleException("Este SteamID ja pertence a outra Familia Steam");
+			}
 			if (!existing.isActive()) {
-				long activeCount = memberRepository.countByActiveTrue();
+				long activeCount = memberRepository.countByFamilyIdAndActiveTrue(inviteFamily.getId());
 				if (activeCount >= maxActiveMembers) {
 					throw new BusinessRuleException("A Familia Steam ja esta cheia (" + maxActiveMembers + "/6)");
 				}
@@ -146,7 +161,7 @@ public class InviteService {
 			);
 		}
 
-		long activeCount = memberRepository.countByActiveTrue();
+		long activeCount = memberRepository.countByFamilyIdAndActiveTrue(inviteFamily.getId());
 		if (activeCount >= maxActiveMembers) {
 			throw new BusinessRuleException(
 					"A Familia Steam ja atingiu o limite maximo de " + maxActiveMembers + " membros ativos"
@@ -154,7 +169,7 @@ public class InviteService {
 		}
 
 		Member newMember = Member.builder()
-				.family(invite.getCreatedBy().getFamily())
+				.family(inviteFamily)
 				.steamId(steamId)
 				.personaName(resolvedName)
 				.avatarUrl(resolvedAvatar)
