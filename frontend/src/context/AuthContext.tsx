@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { memberApi, tokenStorage } from '../api/client';
+import { authApi, memberApi, tokenStorage } from '../api/client';
 import type { MemberResponse } from '../types/api';
 
 interface AuthContextValue {
@@ -29,12 +29,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshMe = async () => {
-    const token = tokenStorage.get();
-    if (!token) {
-      setMember(null);
-      setLoading(false);
-      return;
-    }
     try {
       const me = await memberApi.getMe();
       setMember(me);
@@ -57,8 +51,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    void authApi.logout().catch(() => {});
     tokenStorage.clear();
     setMember(null);
+    setAllMembers([]);
   };
 
   return (

@@ -57,14 +57,15 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     if (member) {
+      const joined = searchParams.get('joined');
       const targetPath =
         sessionStorage.getItem(REDIRECT_FAMILIA_KEY) ||
         (rawFamiliaParam ? resolveFamilyRedirectPath(rawFamiliaParam) : null) ||
-        '/';
+        (joined === 'true' ? '/familia' : '/');
       sessionStorage.removeItem(REDIRECT_FAMILIA_KEY);
       navigate(targetPath, { replace: true });
     }
-  }, [member, navigate, rawFamiliaParam]);
+  }, [member, navigate, rawFamiliaParam, searchParams]);
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#171a21] px-4 py-10">

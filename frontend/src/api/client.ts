@@ -21,15 +21,40 @@ import type {
 } from '../types/api';
 
 const TOKEN_STORAGE_KEY = 'familicia_token';
+const UNSAFE_HTTP_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null;
+  }
+  const prefix = `${name}=`;
+  for (const rawPart of document.cookie.split(';')) {
+    const part = rawPart.trim();
+    if (part.startsWith(prefix)) {
+      return decodeURIComponent(part.slice(prefix.length));
+    }
+  }
+  return null;
+}
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
+  withCredentials: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
 });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const method = (config.method || 'get').toLowerCase();
+  if (UNSAFE_HTTP_METHODS.has(method)) {
+    const xsrfToken = readCookie('XSRF-TOKEN');
+    if (xsrfToken) {
+      config.headers['X-XSRF-TOKEN'] = xsrfToken;
+    }
   }
   return config;
 });
@@ -47,6 +72,9 @@ export const authApi = {
       return `${base}/auth/steam/login?inviteToken=${encodeURIComponent(inviteToken)}`;
     }
     return `${base}/auth/steam/login`;
+  },
+  logout: async () => {
+    await api.post('/auth/logout');
   },
 };
 
