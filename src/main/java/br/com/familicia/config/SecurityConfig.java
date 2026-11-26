@@ -72,7 +72,7 @@ public class SecurityConfig {
 								.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
 						.contentSecurityPolicy(csp -> csp.policyDirectives(
 								"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-										+ "img-src 'self' data: https:; font-src 'self' data:; "
+										+ "img-src 'self' data: blob: https:; font-src 'self' data:; "
 										+ "connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 						))
 						.addHeaderWriter(new StaticHeadersWriter(

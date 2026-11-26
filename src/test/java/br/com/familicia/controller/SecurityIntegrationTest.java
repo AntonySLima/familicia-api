@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -193,7 +194,7 @@ class SecurityIntegrationTest {
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAuth.token()))
 				.andExpect(status().isBadRequest())
 				.andExpect(header().string("X-Content-Type-Options", "nosniff"))
-				.andExpect(header().exists("Content-Security-Policy"))
+				.andExpect(header().string("Content-Security-Policy", containsString("img-src 'self' data: blob: https:")))
 				.andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
 				.andExpect(header().exists("Permissions-Policy"));
 	}
