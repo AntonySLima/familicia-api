@@ -55,3 +55,11 @@ ASAAS_WEBHOOK_TOKEN=
 ASAAS_PIX_IN_FEE=0.99
 ASAAS_PIX_OUT_FEE=0.00
 ASAAS_AUTO_PAYOUT_ENABLED=true
+
+# ===================================================================
+# Produção na VPS (https://familicia.drakesh.tech) - /opt/subdominios/familicia/.env
+# POSTGRES_HOST/PORT e SPRING_PROFILES_ACTIVE são definidos pelo compose.yml
+# ===================================================================
+# FAMILICIA_STEAM_REALM=https://familicia.drakesh.tech
+# FAMILICIA_STEAM_CALLBACK_URL=https://familicia.drakesh.tech/api/auth/steam/callback
+# FAMILICIA_CORS_ALLOWED_ORIGINS=https://familicia.drakesh.tech

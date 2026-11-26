@@ -1,0 +1,52 @@
+# Publicado em https://familicia.drakesh.tech por `sudo subdominio subir familicia`.
+# Segredos ficam em /opt/subdominios/familicia/.env (nunca no git). Modelo: .envTemplate
+# Desenvolvimento local (só o Postgres): docker compose -f docker-compose.yml up -d
+
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    expose: ["8080"]
+    mem_limit: 768m
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      FAMILICIA_DEV_LOGIN_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/public/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-familicia}
+      POSTGRES_USER: ${POSTGRES_USER:-familicia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-familicia} -d ${POSTGRES_DB:-familicia}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  pgdata:

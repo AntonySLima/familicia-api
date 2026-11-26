@@ -24,7 +24,7 @@ WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=backend-build --chown=app:app /app/target/*.jar app.jar
 USER app
-# Ajustado para o plano free do Render (512 MB de RAM)
+# Limita a JVM ao mem_limit do container (ex.: 512 MB no Render / 768 MB na VPS)
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
